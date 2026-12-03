@@ -17,7 +17,7 @@
    ———————————————————————————————————————————————————————————— */
 'use strict';
 
-const VERSAO = '1.12.0';   // precisa casar com a VERSAO do sw.js
+const VERSAO = '1.12.1';   // precisa casar com a VERSAO do sw.js
 
 const ROLE = document.body.dataset.role;          // 'painel' | 'sinal'
 const NOME_PAINEL = 'Zap/220';                    // o que a pessoa lê; o papel interno continua "painel"
@@ -1337,12 +1337,17 @@ async function compartilharConvite(p) {
    O 232 mora em outro endereço e não reconhece o cookie das telas dele aqui,
    então a senha (da tela AA-220, do turno ou do painel) fica guardada neste
    aparelho e vai a cada pedido. */
-const L232_PADRAO = 'https://aa232-jlsc.onrender.com';
+const L232_PADRAO = 'https://gilsoncentral.duckdns.org';
+const L232_ANTIGOS = [
+  /^https?:\/\/aa232-jlsc\.onrender\.com/i,
+  /^https?:\/\/aa-232\.onrender\.com/i,
+  /^https?:\/\/aa232\.onrender\.com/i,
+];
 /* Do que a pessoa digitou, fica só o começo do endereço: colar o link de uma
-   tela do 232 (".../area/aa-220") também vale. Vazio ou inválido → o padrão. */
+   tela do 232 (".../area/aa-220") também vale. Vazio ou o Render antigo → o padrão. */
 function endereco232() {
   let t = String(read('l232-end', '') || '').trim();
-  if (!t || /^https?:\/\/aa232\.onrender\.com/i.test(t)) return L232_PADRAO;
+  if (!t || L232_ANTIGOS.some((r) => r.test(t))) return L232_PADRAO;
   if (!/^https?:\/\//i.test(t)) t = 'https://' + t;
   try { return new URL(t).origin; } catch { return L232_PADRAO; }
 }
