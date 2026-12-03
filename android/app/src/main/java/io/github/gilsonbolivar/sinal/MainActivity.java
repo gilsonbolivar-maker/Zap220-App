@@ -102,9 +102,9 @@ public class MainActivity extends Activity {
     }
 
     private static final String APK_VERSAO =
-        "https://github.com/gilsonbolivar-maker/Zap220-App/releases/download/zap220-apk/apk-versao.json";
+        "https://gilsonbolivar-maker.github.io/Zap220-App/apk-versao.json";
     private static final String APK_LINK =
-        "https://github.com/gilsonbolivar-maker/Zap220-App/releases/download/zap220-apk/zap220.apk";
+        "https://github.com/gilsonbolivar-maker/Oficina/releases/download/zap220-app-apk/zap220.apk";
 
     /**
      * O APK só abre o site ao vivo; mudanças da página chegam sozinhas.
