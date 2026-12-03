@@ -2,6 +2,7 @@ package io.github.gilsonbolivar.sinal;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.ContentValues;
 import android.content.Context;
@@ -97,6 +98,68 @@ public class MainActivity extends Activity {
         else web.loadUrl(enderecoInicial(getIntent()));
 
         pedirPermissoes();
+        conferirApkNovo();
+    }
+
+    private static final String APK_VERSAO =
+        "https://github.com/gilsonbolivar-maker/Zap220-App/releases/download/zap220-apk/apk-versao.json";
+    private static final String APK_LINK =
+        "https://github.com/gilsonbolivar-maker/Zap220-App/releases/download/zap220-apk/zap220.apk";
+
+    /**
+     * O APK só abre o site ao vivo; mudanças da página chegam sozinhas.
+     * Esta checagem é só do aplicativo em si (versionCode), quando sai um APK novo.
+     * Não interrompe se o app abriu por causa de um alarme.
+     */
+    private void conferirApkNovo() {
+        if (getIntent() != null && getIntent().getBooleanExtra("alarme", false)) return;
+        new Thread(() -> {
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection)
+                    new java.net.URL(APK_VERSAO).openConnection();
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                c.setInstanceFollowRedirects(true);
+                c.setRequestProperty("Accept", "application/json");
+                c.setRequestProperty("User-Agent", "Zap220-APK/" + BuildConfig.VERSION_NAME);
+                if (c.getResponseCode() != 200) return;
+                java.io.InputStream in = c.getInputStream();
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[1024];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                in.close();
+                JSONObject j = new JSONObject(out.toString("UTF-8"));
+                if (j.getInt("versionCode") <= BuildConfig.VERSION_CODE) return;
+                String nome = j.optString("versionName", "");
+                String link = j.optString("apk", APK_LINK);
+                if (link.isEmpty()) link = APK_LINK;
+                final String versao = nome;
+                final String baixar = link;
+                runOnUiThread(() -> oferecerApkNovo(versao, baixar));
+            } catch (Exception e) {
+                /* sem rede ou ainda sem publicação: o site abre do mesmo jeito */
+            }
+        }).start();
+    }
+
+    private void oferecerApkNovo(String versao, String link) {
+        if (isFinishing()) return;
+        String texto = (versao == null || versao.isEmpty())
+            ? "Tem uma versão nova do aplicativo. Quer baixar?"
+            : "Tem uma versão nova do aplicativo (v" + versao + "). Quer baixar?";
+        new AlertDialog.Builder(this)
+            .setTitle("Atualização")
+            .setMessage(texto)
+            .setPositiveButton("Baixar", (d, w) -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
+                } catch (Exception e) {
+                    Toast.makeText(this, "Não deu para abrir o link.", Toast.LENGTH_LONG).show();
+                }
+            })
+            .setNegativeButton("Depois", null)
+            .show();
     }
 
     /** Aberto por um link do convite (…/sinal/#c=…): carrega o link. */
