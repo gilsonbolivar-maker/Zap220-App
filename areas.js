@@ -8,7 +8,7 @@
 'use strict';
 (function () {
   if (window.top !== window) return;   // já dentro do Zap Painel: sem abas aqui
-  const ZAP410 = '../../Zap.das.Areas/410/painel/';   // mesmo endereço (github.io): dá para vigiar o alarme
+  const ZAP410 = '../Zap.das.Areas/410/painel/';   // mesmo endereço (github.io): dá para vigiar o alarme
   const CHAVE = '220-areas-aba';
 
   const css = document.createElement('style');

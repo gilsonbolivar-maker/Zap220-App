@@ -32,8 +32,8 @@ android {
         painel {
             dimension 'papel'
             applicationId 'io.github.gilsonbolivar.sinal220'
-            buildConfigField 'String', 'ENDERECO', '"https://gilsonbolivar-maker.github.io/Oficina/220Sinal/"'
-            buildConfigField 'String', 'CAMINHO', '"/Oficina/220Sinal"'
+            buildConfigField 'String', 'ENDERECO', '"https://gilsonbolivar-maker.github.io/Zap220-App/"'
+            buildConfigField 'String', 'CAMINHO', '"/Zap220-App"'
             resValue 'string', 'app_name', 'Zap/220'
         }
     }

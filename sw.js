@@ -2,8 +2,8 @@
    receber, precisa de internet). Página vem da rede quando dá; o resto, do cache. */
 'use strict';
 
-const VERSAO = '1.12.1';   // precisa casar com a VERSAO do app.js
-const CACHE_APP = '220sinal-painel-v' + VERSAO;
+const VERSAO = '1.12.2';   // precisa casar com a VERSAO do app.js
+const CACHE_APP = 'zap220-v' + VERSAO;
 const ARQUIVOS = ['.', 'index.html', 'app.js', 'areas.js', 'app.css', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
@@ -15,7 +15,7 @@ self.addEventListener('install', ev => {
 
 self.addEventListener('activate', ev => {
   ev.waitUntil(caches.keys()
-    .then(nomes => Promise.all(nomes.filter(n => n.startsWith('220sinal-painel-v') && n !== CACHE_APP).map(n => caches.delete(n))))
+    .then(nomes => Promise.all(nomes.filter(n => n.startsWith('zap220-v') && n !== CACHE_APP).map(n => caches.delete(n))))
     .then(() => self.clients.claim()));
 });
 

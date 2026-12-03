@@ -17,7 +17,7 @@
       const regs = navigator.serviceWorker ? await navigator.serviceWorker.getRegistrations() : [];
       await Promise.all(regs.filter(r => new URL(r.scope).pathname === pasta).map(r => r.unregister()));
       const nomes = await caches.keys();
-      const prefixo = '220sinal-painel-v';
+      const prefixo = 'zap220-v';
       await Promise.all(nomes.filter(n => n.startsWith(prefixo)).map(n => caches.delete(n)));
       // O navegador também guarda os arquivos por uns minutos (cache HTTP):
       // busca de novo, sem cache, para a página não voltar na versão velha.
