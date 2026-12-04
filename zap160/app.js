@@ -17,7 +17,7 @@
    ———————————————————————————————————————————————————————————— */
 'use strict';
 
-const VERSAO = '1.0.0';   // precisa casar com a VERSAO do sw.js
+const VERSAO = '1.0.1';   // precisa casar com a VERSAO do sw.js
 
 const ROLE = document.body.dataset.role;          // 'painel' | 'sinal'
 const NOME_PAINEL = 'Zap160';                    // o que a pessoa lê; o papel interno continua "painel"
@@ -1106,14 +1106,17 @@ async function desenharResultados() {
    cookie das telas dele aqui, então a senha (da tela AA-160, do turno
    ou do painel) fica guardada neste aparelho e vai a cada pedido. */
 const L232_PADRAO = 'https://gilsoncentral.duckdns.org';
-const L232_ANTIGOS = [
-  /^https?:\/\/aa232-jlsc\.onrender\.com/i,
-  /^https?:\/\/aa-232\.onrender\.com/i,
-  /^https?:\/\/aa232\.onrender\.com/i,
-];
+function eEnderecoAntigo(t) {
+  const s = String(t || '').trim();
+  if (!s) return false;
+  const comEsquema = /^https?:\/\//i.test(s) ? s : 'https://' + s;
+  try { return /(^|\.)onrender\.com$/i.test(new URL(comEsquema).hostname); }
+  catch { return /onrender\.com/i.test(s); }
+}
 function endereco232() {
   let t = String(read('l232-end', '') || '').trim();
-  if (!t || L232_ANTIGOS.some((r) => r.test(t))) return L232_PADRAO;
+  if (eEnderecoAntigo(t)) { write('l232-end', L232_PADRAO); return L232_PADRAO; }
+  if (!t) return L232_PADRAO;
   if (!/^https?:\/\//i.test(t)) t = 'https://' + t;
   try { return new URL(t).origin; } catch { return L232_PADRAO; }
 }
@@ -1245,7 +1248,9 @@ function desenharLeituras() {
   box.innerHTML = conteudoLeituras();
   const entrar = $('#l232-entrar');
   if (entrar) {
-    $('#l232-end').value = read('l232-end', '');
+    endereco232();
+    const endSalvo = String(read('l232-end', '') || '').trim();
+    $('#l232-end').value = endSalvo;
     $('#l232-senha').type = 'password';
     entrar.onclick = () => {
       const s = String($('#l232-senha').value || '').trim();
@@ -1278,7 +1283,7 @@ async function puxarLeituras() {
     else if (!r.ok) leiturasErro = 'O 232 respondeu com erro (' + r.status + '). Tente de novo em instantes.';
     else { leituras = await r.json(); leiturasErro = ''; leiturasEm = Date.now(); }
   } catch {
-    leiturasErro = 'Sem resposta do 232 (' + endereco232().replace(/^https:\/\//, '') + '). Se ele estava parado, leva cerca de 1 minuto para acordar.';
+    leiturasErro = 'Sem resposta do 232 (' + endereco232().replace(/^https:\/\//, '') + '). Confira a conexão e tente de novo.';
   }
   desenharLeituras();
 }
