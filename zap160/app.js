@@ -17,7 +17,7 @@
    ———————————————————————————————————————————————————————————— */
 'use strict';
 
-const VERSAO = '1.0.1';   // precisa casar com a VERSAO do sw.js
+const VERSAO = '1.0.2';   // precisa casar com a VERSAO do sw.js
 
 const ROLE = document.body.dataset.role;          // 'painel' | 'sinal'
 const NOME_PAINEL = 'Zap160';                    // o que a pessoa lê; o papel interno continua "painel"
@@ -1101,7 +1101,7 @@ async function desenharResultados() {
 
 
 /* ————————————————— leituras do Painel AA-232 ————————————————— */
-/* As leituras da AA-160 vêm do Painel AA-232 (/api/leitura-160, que ainda precisa ser ligado lá),
+/* As leituras da AA-160 vêm do Painel AA-232 (/api/leitura-160),
    só leitura, como no Zap/220. O 232 mora em outro endereço e não reconhece o
    cookie das telas dele aqui, então a senha (da tela AA-160, do turno
    ou do painel) fica guardada neste aparelho e vai a cada pedido. */
@@ -1279,7 +1279,7 @@ async function puxarLeituras() {
       body: JSON.stringify({ senha }), cache: 'no-store'
     });
     if (r.status === 401) { write('l232-senha', ''); leituras = null; leiturasErro = 'A senha não confere. Digite de novo.'; pararLeituras(); }
-    else if (r.status === 404) { leiturasErro = 'O Painel232 ainda não manda as leituras da 160 (falta ligar /api/leitura-160 lá). Abaixo, os instrumentos do catálogo.'; leituras = { aoVivo: true, areas: [AREA_VAZIA] }; }
+    else if (r.status === 404) { leiturasErro = 'O 232 ainda está na versão antiga, sem as leituras da 160. Abaixo, os instrumentos do catálogo.'; leituras = { aoVivo: true, areas: [AREA_VAZIA] }; }
     else if (!r.ok) leiturasErro = 'O 232 respondeu com erro (' + r.status + '). Tente de novo em instantes.';
     else { leituras = await r.json(); leiturasErro = ''; leiturasEm = Date.now(); }
   } catch {
