@@ -17,7 +17,7 @@
    ———————————————————————————————————————————————————————————— */
 'use strict';
 
-const VERSAO = '1.12.2';   // precisa casar com a VERSAO do sw.js
+const VERSAO = '1.13.0';   // precisa casar com a VERSAO do sw.js
 
 const ROLE = document.body.dataset.role;          // 'painel' | 'sinal'
 const NOME_PAINEL = 'Zap/220';                    // o que a pessoa lê; o papel interno continua "painel"
@@ -124,7 +124,7 @@ function lerConvite(texto) {
   return { code: m[1], chave: m[2] };
 }
 function linkConvite(p) {
-  return 'https://gilsonbolivar-maker.github.io/Oficina/220Sinal-sinal/#c=' + p.code + '-' + p.chave;   // o AA220 dos operadores continua na Oficina
+  return new URL('aa220/#c=' + p.code + '-' + p.chave, location.href).href;   // AA220 aqui no Zap220-App (o da Oficina continua valendo)
 }
 
 /* ————————————————— cifra ————————————————— */
