@@ -17,7 +17,7 @@
    ———————————————————————————————————————————————————————————— */
 'use strict';
 
-const VERSAO = '1.1.0';   // precisa casar com a VERSAO do sw.js
+const VERSAO = '1.1.1';   // precisa casar com a VERSAO do sw.js
 
 const ROLE = document.body.dataset.role;          // 'painel' | 'sinal'
 const NOME_PAINEL = 'Zap170';                    // o que a pessoa lê; o papel interno continua "painel"
@@ -1127,11 +1127,11 @@ function endereco232() {
 // Os instrumentos de cada área, como no catálogo do 232.
 const ITENS_232 = {
   'AA-170': [
+    { tag: 'LT-170002', eq: 'TQ-1705 eluato uranífero', tipo: 'nivel', unit: '%', l: 15, h: 85, min: 0, max: 100 },
+    { tag: 'LT-170001', eq: 'TQ-1704 sobrenadante (tela: LIT-220006)', tipo: 'nivel', unit: '%', l: 15, h: 85, min: 0, max: 100 },
     { tag: 'AIT-170001', eq: 'pH precipitação TQ-1701', tipo: 'ph', unit: 'pH', l: 5.5, h: 7.5, min: 0, max: 14 },
     { tag: 'TT-170001', eq: 'Temp. acionamento TV-170001', tipo: 'temp', unit: '°C', l: 10, h: 80, min: 0, max: 100 },
     { tag: 'FIT-170001', eq: 'Eluato TQ-1705 → TQ-1701', tipo: 'vazao', unit: 'm³/h', l: 0, h: 1, min: 0, max: 2 },
-    { tag: 'LT-170001', eq: 'TQ-1704 sobrenadante (tela: LIT-220006)', tipo: 'nivel', unit: '%', l: 15, h: 85, min: 0, max: 100 },
-    { tag: 'LT-170002', eq: 'TQ-1705 eluato uranífero', tipo: 'nivel', unit: '%', l: 15, h: 85, min: 0, max: 100 },
     { tag: 'WIT-170017', eq: 'SL-1701 pesagem', tipo: 'peso', unit: 'kg', l: 0, h: 18000, min: 0, max: 20000 },
     { tag: 'WIT-170018', eq: 'Tambores / pesagem', tipo: 'peso', unit: 'kg', l: 0, h: 30000, min: 0, max: 35000 }
   ]
