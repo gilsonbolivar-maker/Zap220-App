@@ -17,7 +17,7 @@
    ———————————————————————————————————————————————————————————— */
 'use strict';
 
-const VERSAO = '1.0.2';   // precisa casar com a VERSAO do sw.js
+const VERSAO = '1.1.0';   // precisa casar com a VERSAO do sw.js
 
 const ROLE = document.body.dataset.role;          // 'painel' | 'sinal'
 const NOME_PAINEL = 'Zap170';                    // o que a pessoa lê; o papel interno continua "painel"
@@ -488,6 +488,7 @@ async function recebeu(msg, rota, repetida) {
   if (msg.kind === 'alarme') {
     if (repetida) return;
     if (msg.anexo) receberFicha(msg, rota);
+    if (msg.manual) manualReceber(msg);   // lançamento manual do Zap: guarda e mostra em "Resultados"
     // No PAINEL, o nome vem da lista dele, não do que a mensagem diz.
     showAlarm(msg, quem);
     prepararTelaAnexo(msg);
@@ -565,7 +566,7 @@ async function responder(chave, extra) {
 }
 
 /** `destinos`: [{ chave, nome }] — uma pessoa, ou todas (PAINEL). */
-async function mandarAlarme(destinos, tone, pedido) {
+async function mandarAlarme(destinos, tone, pedido, extra) {
   const campo = tone === 'resultado' ? $('#nota-resultado') : $('#recado');
   const escrito = clean(campo ? campo.value : '', 80);
   // Pedido: o texto do botão vai na frente; o que estiver escrito no cartão vai junto.
@@ -585,6 +586,7 @@ async function mandarAlarme(destinos, tone, pedido) {
   for (const d of destinos) {
     const agora = Date.now();
     const msg = { id: crypto.randomUUID(), kind: 'alarme', tone, note, who, ts: agora, criado: agora };
+    if (extra) Object.assign(msg, extra);   // lançamento manual: { manual: {…} }
     if (tone === 'resultado' && areaDoEnvio) msg.area = areaDoEnvio;
     let anexo = null;
     if (preparado) {
@@ -694,6 +696,7 @@ function desenharHistorico() {
     viu: '✓✓ viu', respondeu: '💬', recebido: '', visto: '✓ você viu'
   };
   ul.innerHTML = h.length ? h.slice(0, 60).map(e => {
+    if (e.manual) return '<li class="saiu"><small>' + (new Date(e.ts).toDateString() === new Date().toDateString() ? '' : new Date(e.ts).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ') + hora(e.ts) + '</small> ✍ <b>Lançamento manual</b> · ' + esc(e.note) + '</li>';
     const dia = new Date(e.ts).toDateString() === new Date().toDateString() ? '' :
       new Date(e.ts).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ';
     const seta = e.dir === 'saiu' ? '➡ para ' : '⬅ de ';
@@ -1024,7 +1027,7 @@ function anotarResultado(item) {
   desenharResultados();
 }
 function blocoResultados() {
-  return '<div id="l232" class="l232"></div>' +
+  return '<div id="l232" class="l232"></div><div id="manual" class="manual"></div>' +
     '<details class="historico"><summary>Imagens de resultado</summary>' +
     '<section class="resultados">' +
     field('nota-resultado', 'Escrever junto (opcional)', { max: 80, ph: 'Ex.: amostra das 14h' }) +
@@ -1038,6 +1041,7 @@ function blocoResultados() {
 }
 function ligarResultados(destinos) {
   destinosResultado = () => destinos;
+  desenharManual();
   const input = $('#arquivo-resultado');
   if (!input) return;
   let area = AREAS_RESULTADO[0];
@@ -1293,6 +1297,386 @@ function vigiarLeituras() {
   leiturasTimer = setInterval(puxarLeituras, 30000);
 }
 
+/* ————————————————— lançar manual ————————————————— */
+
+/*
+ * Além das leituras ao vivo do 232 (que continuam como sempre), o Zap pode
+ * digitar à mão as leituras dos instrumentos e os resultados de laboratório.
+ * Tudo fica marcado como "manual", guardado neste aparelho e no Histórico, e
+ * vai para os operadores pelo mesmo caminho dos resultados (mensagem cifrada
+ * pelos servidores, com confirmação e reenvio). O AA só mostra o que chega:
+ * quem digita é só o Zap.
+ */
+const MANUAL_MAX = 60;
+const TOM_MANUAL = 'resultado';
+function manualAreas() { return [{ id: '170', itens: ITENS_232['AA-170'] || [] }]; }
+const manualRasc = {};      // o que foi digitado e ainda não foi salvo (sobrevive ao redesenho da tela)
+const manualAberto = {};    // áreas com o "Lançar manual" aberto
+const manualMsg = {};       // texto de estado de cada área
+let manualPrevia = null;    // { area, blob, url }: o cartão gerado, antes de mandar
+const doisD = n => String(n).padStart(2, '0');
+function agoraLocal() {
+  const d = new Date();
+  return d.getFullYear() + '-' + doisD(d.getMonth() + 1) + '-' + doisD(d.getDate()) + 'T' + doisD(d.getHours()) + ':' + doisD(d.getMinutes());
+}
+// "AAAA-MM-DD HH:MM" → "HH:MM" (hoje) ou "dd/mm HH:MM"
+function quandoCurto(q) {
+  const m = String(q || '').match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}:\d{2})/);
+  if (!m) return String(q || '');
+  return (m[1] + '-' + m[2] + '-' + m[3] === agoraLocal().slice(0, 10) ? '' : m[3] + '/' + m[2] + ' ') + m[4];
+}
+const manualChave = () => ROLE === 'painel' ? 'manual' : 'manual-rec';
+function manualDe(area) {
+  const t = read(manualChave(), {});
+  const m = (t && typeof t === 'object' && !Array.isArray(t) && t[area]) || {};
+  return { leituras: Array.isArray(m.leituras) ? m.leituras : [], lab: Array.isArray(m.lab) ? m.lab : [] };
+}
+function manualGravar(area, d) {
+  const t = read(manualChave(), {});
+  const todo = t && typeof t === 'object' && !Array.isArray(t) ? t : {};
+  const novo = (a, b) => String(b.quando).localeCompare(String(a.quando));
+  todo[area] = { leituras: d.leituras.sort(novo).slice(0, MANUAL_MAX), lab: d.lab.sort(novo).slice(0, MANUAL_MAX) };
+  write(manualChave(), todo);
+}
+const manualFora = (it, v) => v != null && ((it.l != null && v < it.l) || (it.h != null && v > it.h));
+const manualDestinos = () => ROLE === 'painel' ? destinosResultado() : [];
+const SELO_MANUAL = '<span class="selo-manual">manual</span>';
+
+function manualForm(a) {
+  const r = manualRasc[a.id] || {};
+  const v = k => esc(r[k] || '');
+  const id = a.id;
+  const campo = (k, rot, ph, extra) => '<div class="m-campo"><label for="m-' + id + '-' + k + '">' + rot + '</label>' +
+    '<input id="m-' + id + '-' + k + '" data-m="' + k + '" placeholder="' + esc(ph || '') + '" value="' + v(k) + '" autocomplete="off" ' + (extra || '') + '></div>';
+  const faltam = manualPendentes(id);
+  return '<details class="historico manual-form" data-manual-det="' + id + '"' + (manualAberto[id] ? ' open' : '') + '>' +
+    '<summary>✍ Lançar manual · área ' + id + '</summary>' +
+    '<p class="muted">Valores digitados à mão. Aparecem marcados como ' + SELO_MANUAL + ', junto das leituras ao vivo, e vão para os operadores.</p>' +
+    '<h3 class="lab-l">Leituras dos instrumentos</h3>' +
+    campo('quando', 'Data e hora', '', 'type="datetime-local"').replace('value="' + v('quando') + '"', 'value="' + esc(r.quando || agoraLocal()) + '"') +
+    '<div class="m-grade">' + a.itens.map(it =>
+      '<div class="m-campo"><label for="m-' + id + '-v-' + esc(it.tag) + '">' + esc(it.tag) + '<small>' + esc(it.eq) + '</small></label>' +
+      '<input id="m-' + id + '-v-' + esc(it.tag) + '" data-m="v:' + esc(it.tag) + '" inputmode="decimal" maxlength="12" placeholder="' + esc(it.unit || '') +
+      '" value="' + v('v:' + it.tag) + '" autocomplete="off"></div>').join('') + '</div>' +
+    '<button class="btn alert" type="button" data-m-leitura="' + id + '">Salvar leituras</button>' +
+    '<h3 class="lab-l">Laboratório</h3>' +
+    '<div class="m-grade">' + campo('lab-ponto', 'Ponto', 'Ex.: TQ-2202', 'maxlength="40"') + campo('lab-param', 'Parâmetro', 'Ex.: pH', 'maxlength="40"') +
+    campo('lab-hora', 'Hora', '', 'type="time"').replace('value="' + v('lab-hora') + '"', 'value="' + esc(r['lab-hora'] || agoraLocal().slice(11)) + '"') +
+    campo('lab-valor', 'Valor', 'Ex.: 7,2', 'maxlength="20"') + '</div>' +
+    campo('lab-unid', 'Unidade', 'Ex.: mg/L (pode ficar vazia)', 'maxlength="12"') +
+    '<button class="btn alert" type="button" data-m-lab="' + id + '">＋ Adicionar análise</button>' +
+    '<p class="muted m-estado" data-m-estado="' + id + '">' + esc(manualMsg[id] || '') + '</p>' +
+    (faltam && manualDestinos().length ? '<button class="btn surface" type="button" data-m-reenviar="' + id + '">Enviar aos operadores o que falta (' + faltam + ')</button>' : '') +
+    '<button class="btn surface" type="button" data-m-img="' + id + '">🖼 Gerar imagem do cartão</button>' +
+    (manualPrevia && manualPrevia.area === id
+      ? '<div class="m-previa"><img alt="Cartão do lançamento manual"><div class="row">' +
+        '<button class="mini" type="button" data-m-compartilhar>Compartilhar (WhatsApp)</button>' +
+        '<button class="mini" type="button" data-m-img-enviar>Enviar aos operadores</button>' +
+        '<button class="erase" type="button" data-m-img-fechar>Fechar</button></div></div>' : '') +
+    '</details>';
+}
+function manualPendentes(area) {
+  const d = manualDe(area);
+  return d.leituras.concat(d.lab).filter(x => !x.enviado).length;
+}
+function manualLista(a, d, painel) {
+  let h = '<h3 class="pedidos-titulo">' + (painel ? 'Lançado à mão' : 'Lançado à mão pelo ' + esc(NOME_PAINEL)) + ' · área ' + a.id + ' ' + SELO_MANUAL + '</h3>';
+  if (!d.leituras.length && !d.lab.length) {
+    return h + '<p class="muted">' + (painel ? 'Nada lançado à mão ainda.' : 'Nada lançado à mão ainda. O que o ' + esc(NOME_PAINEL) + ' digitar aparece aqui.') + '</p>';
+  }
+  const ult = {};
+  d.leituras.forEach(l => Object.keys(l.valores || {}).forEach(t => { if (!ult[t]) ult[t] = { v: l.valores[t], q: l.quando }; }));
+  const comUlt = a.itens.filter(it => ult[it.tag]);
+  if (comUlt.length) {
+    h += '<div class="cards-l">' + comUlt.map(it => {
+      const u = ult[it.tag];
+      return '<div class="card-l manual' + (manualFora(it, numL(u.v)) ? ' fora' : '') + '"><b>' + esc(it.tag) + '</b>' +
+        '<span class="eq-l">' + esc(it.eq) + '</span>' +
+        '<span class="val-l">' + esc(fmtL(u.v)) + ' <small>' + esc(it.unit || '') + '</small></span>' +
+        '<span class="eq-l">' + SELO_MANUAL + ' ' + esc(quandoCurto(u.q)) + '</span></div>';
+    }).join('') + '</div>';
+  }
+  const apagar = id => painel ? '<td><button class="erase m-del" type="button" data-m-del="' + esc(id) + '" aria-label="Apagar">✕</button></td>' : '';
+  const linhas = d.leituras.slice(0, 10);
+  if (linhas.length) {
+    const cols = a.itens.filter(it => linhas.some(l => l.valores && l.valores[it.tag] != null));
+    h += '<h3 class="lab-l">Hora a hora · manual</h3><div class="tab-l tab-m"><table><thead><tr><th>Hora</th>' +
+      cols.map(it => '<th>' + esc(it.tag) + '<br><small>' + esc(it.unit || '') + '</small></th>').join('') + (painel ? '<th></th>' : '') + '</tr></thead><tbody>' +
+      linhas.map(l => '<tr><td>✍ ' + esc(quandoCurto(l.quando)) + '</td>' + cols.map(it => {
+        const x = l.valores && l.valores[it.tag];
+        return '<td' + (manualFora(it, numL(x)) ? ' class="fora-l"' : '') + '>' + esc(x == null ? '—' : fmtL(x)) + '</td>';
+      }).join('') + apagar(l.id) + '</tr>').join('') + '</tbody></table></div>';
+  }
+  if (d.lab.length) {
+    h += '<h3 class="lab-l">Laboratório · manual</h3><div class="tab-l tab-m"><table><thead><tr><th>Ponto</th><th>Parâmetro</th><th>Horário</th><th>Valor</th><th>Unid.</th>' +
+      (painel ? '<th></th>' : '') + '</tr></thead><tbody>' +
+      d.lab.slice(0, 15).map(l => '<tr><td>✍ ' + esc(l.ponto) + '</td><td>' + esc(l.param) + '</td><td>' + esc(quandoCurto(l.quando)) +
+        '</td><td>' + esc(l.valor) + '</td><td>' + esc(l.unid || '') + '</td>' + apagar(l.id) + '</tr>').join('') + '</tbody></table></div>';
+  }
+  return h;
+}
+function desenharManual() {
+  const box = $('#manual');
+  if (!box) return;
+  const painel = ROLE === 'painel';
+  box.innerHTML = manualAreas().map(a =>
+    '<section class="manual-area" data-manual-area="' + a.id + '">' + (painel ? manualForm(a) : '') + manualLista(a, manualDe(a.id), painel) + '</section>').join('');
+  if (manualPrevia) { const im = box.querySelector('.m-previa img'); if (im) im.src = manualPrevia.url; }
+  if (painel) manualLigar(box);
+}
+
+/** Manda um lançamento para os operadores (mesmo caminho dos resultados). Devolve se saiu. */
+async function manualEnviar(area, item) {
+  const ds = manualDestinos();
+  if (!ds.length || !myName() || !bus || !bus.pronto()) return false;
+  const carga = item.tipo === 'lab'
+    ? { id: item.id, area, tipo: 'lab', quando: item.quando, ponto: item.ponto, param: item.param, hora: item.hora, valor: item.valor, unid: item.unid }
+    : { id: item.id, area, tipo: 'leitura', quando: item.quando, valores: item.valores };
+  const nota = 'Manual · ' + (item.tipo === 'lab' ? 'lab ' + item.param : Object.keys(item.valores).length + ' leitura(s)') + ' · ' + area;
+  const guardado = anexoEscolhido;
+  anexoEscolhido = null;
+  try { await mandarAlarme(ds, TOM_MANUAL, nota, { manual: carga }); }
+  finally { anexoEscolhido = guardado; }
+  return true;
+}
+function manualMarcarEnviado(area, id) {
+  const d = manualDe(area);
+  const x = d.leituras.concat(d.lab).find(y => y.id === id);
+  if (x) { x.enviado = true; manualGravar(area, d); }
+}
+function manualTexto(area, ok) {
+  if (ok) return 'Salvo e enviado aos operadores. A entrega aparece no Histórico.';
+  if (!manualDestinos().length) return 'Salvo neste aparelho. Ainda não há operadores pareados para receber.';
+  if (!myName()) return 'Salvo. Para enviar, escreva o seu nome na aba Contato.';
+  return 'Salvo. Ainda sem ligação com os servidores: use "Enviar aos operadores o que falta" quando a escuta ligar.';
+}
+function manualHistorico(item, area) {
+  const resumo = item.tipo === 'lab'
+    ? 'lab ' + item.param + ' (' + item.ponto + ') = ' + item.valor + (item.unid ? ' ' + item.unid : '')
+    : Object.keys(item.valores).map(t => t + ' ' + item.valores[t]).join(', ');
+  registrar({ id: 'h-' + item.id, dir: 'saiu', quem: 'manual', tone: 'manual', manual: true, note: clean('Área ' + area + ' · ' + resumo, 80), ts: Date.now(), estado: '' });
+}
+async function manualSalvarLeitura(a, box) {
+  const get = k => { const el = box.querySelector('[data-m="' + k + '"]'); return el ? el.value : ''; };
+  const valores = {};
+  let ruim = '';
+  a.itens.forEach(it => {
+    const t = clean(get('v:' + it.tag), 12);
+    if (!t) return;
+    if (numL(t) == null) ruim = it.tag; else valores[it.tag] = t;
+  });
+  if (ruim) { manualMsg[a.id] = 'Valor inválido em ' + ruim + '. Use só números (ex.: 12,5).'; desenharManual(); return; }
+  if (!Object.keys(valores).length) { manualMsg[a.id] = 'Digite o valor de pelo menos um instrumento.'; desenharManual(); return; }
+  const q = String(get('quando') || agoraLocal()).replace('T', ' ').slice(0, 16);
+  const item = { id: 'm-' + crypto.randomUUID(), tipo: 'leitura', quando: q, valores, quem: myName(), ts: Date.now(), enviado: false };
+  const d = manualDe(a.id);
+  d.leituras.unshift(item);
+  manualGravar(a.id, d);
+  manualHistorico(item, a.id);
+  Object.keys(manualRasc[a.id] || {}).filter(k => k.startsWith('v:') || k === 'quando').forEach(k => delete manualRasc[a.id][k]);
+  const ok = await manualEnviar(a.id, item);
+  if (ok) manualMarcarEnviado(a.id, item.id);
+  manualMsg[a.id] = manualTexto(a.id, ok);
+  desenharManual();
+}
+async function manualSalvarLab(a, box) {
+  const get = k => { const el = box.querySelector('[data-m="' + k + '"]'); return el ? el.value : ''; };
+  const ponto = clean(get('lab-ponto'), 40), param = clean(get('lab-param'), 40), valor = clean(get('lab-valor'), 20);
+  const hora = clean(get('lab-hora'), 5) || agoraLocal().slice(11);
+  if (!ponto || !param || !valor) { manualMsg[a.id] = 'Preencha ponto, parâmetro e valor.'; desenharManual(); return; }
+  const item = { id: 'm-' + crypto.randomUUID(), tipo: 'lab', quando: agoraLocal().slice(0, 10) + ' ' + hora, ponto, param, hora, valor, unid: clean(get('lab-unid'), 12), quem: myName(), ts: Date.now(), enviado: false };
+  const d = manualDe(a.id);
+  d.lab.unshift(item);
+  manualGravar(a.id, d);
+  manualHistorico(item, a.id);
+  // Ponto e unidade ficam para a próxima linha; param, valor e hora saem.
+  Object.keys(manualRasc[a.id] || {}).filter(k => ['lab-param', 'lab-valor', 'lab-hora'].includes(k)).forEach(k => delete manualRasc[a.id][k]);
+  const ok = await manualEnviar(a.id, item);
+  if (ok) manualMarcarEnviado(a.id, item.id);
+  manualMsg[a.id] = manualTexto(a.id, ok);
+  desenharManual();
+}
+async function manualReenviar(a) {
+  const d = manualDe(a.id);
+  let n = 0;
+  for (const x of d.leituras.concat(d.lab).filter(y => !y.enviado).reverse()) {
+    if (await manualEnviar(a.id, x)) { manualMarcarEnviado(a.id, x.id); n++; } else break;
+  }
+  manualMsg[a.id] = n ? n + ' lançamento(s) enviado(s) aos operadores.' : manualTexto(a.id, false);
+  desenharManual();
+}
+
+/* O cartão em imagem: as últimas leituras e análises lançadas à mão, com a faixa "MANUAL". */
+function manualCartao(a) {
+  const d = manualDe(a.id);
+  const leit = d.leituras.slice(0, 8), lab = d.lab.slice(0, 14);
+  if (!leit.length && !lab.length) return Promise.resolve(null);
+  const itens = a.itens.filter(it => leit.some(l => l.valores && l.valores[it.tag] != null));
+  const W = 1080, M = 40, L = 46;
+  const H = 250 + (leit.length ? 70 + 110 + leit.length * L : 0) + (lab.length ? 70 + 56 + lab.length * L : 0) + 130;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const F = 'system-ui, "Segoe UI", Roboto, Arial, sans-serif';
+  const txt = (t, x, y, max, alinhar) => {
+    t = String(t == null ? '' : t);
+    while (t.length > 1 && g.measureText(t).width > max) t = t.slice(0, -2) + '…';
+    g.textAlign = alinhar || 'left';
+    g.fillText(t, alinhar === 'center' ? x + max / 2 : x, y);
+  };
+  g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#D9480F'; g.fillRect(0, 0, W, 170);
+  g.fillStyle = '#FFFFFF'; g.font = '700 54px ' + F; txt('ZAP · ÁREA ' + a.id, M, 82, 640);
+  g.font = '600 30px ' + F; txt('LANÇAMENTO MANUAL', M, 132, 640);
+  g.strokeStyle = '#FFFFFF'; g.lineWidth = 5; g.strokeRect(W - M - 250, 36, 250, 98);
+  g.font = '800 46px ' + F; txt('MANUAL', W - M - 250, 99, 250, 'center');
+  const agora = new Date();
+  g.fillStyle = '#555'; g.font = '400 26px ' + F;
+  txt('Gerado em ' + doisD(agora.getDate()) + '/' + doisD(agora.getMonth() + 1) + '/' + agora.getFullYear() + ' ' + doisD(agora.getHours()) + ':' + doisD(agora.getMinutes()) +
+    (myName() ? ' · por ' + myName() : ''), M, 218, W - 2 * M);
+  let y = 250;
+  if (leit.length) {
+    g.fillStyle = '#D9480F'; g.font = '700 32px ' + F; txt('Leituras dos instrumentos (digitadas à mão)', M, y + 40, W - 2 * M);
+    y += 70;
+    const w0 = 150, wc = (W - 2 * M - w0) / Math.max(1, itens.length);
+    g.fillStyle = '#F3EDE4'; g.fillRect(M, y, W - 2 * M, 110);
+    g.fillStyle = '#333'; g.font = '700 22px ' + F; txt('Hora', M, y + 62, w0, 'center');
+    itens.forEach((it, i) => {
+      const x = M + w0 + i * wc, p = String(it.tag).split('-');
+      g.fillStyle = '#333'; g.font = '700 19px ' + F; txt(p[0], x, y + 34, wc, 'center');
+      txt(p.slice(1).join('-'), x, y + 62, wc, 'center');
+      g.fillStyle = '#777'; g.font = '400 17px ' + F; txt(it.unit || '', x, y + 90, wc, 'center');
+    });
+    y += 110;
+    leit.forEach((l, k) => {
+      if (k % 2) { g.fillStyle = '#FAF7F2'; g.fillRect(M, y, W - 2 * M, L); }
+      g.fillStyle = '#222'; g.font = '600 22px ' + F; txt(quandoCurto(l.quando), M, y + 32, w0, 'center');
+      itens.forEach((it, i) => {
+        const x = l.valores && l.valores[it.tag], fora = manualFora(it, numL(x));
+        g.fillStyle = fora ? '#C0281A' : '#222'; g.font = (fora ? '800 ' : '500 ') + '22px ' + F;
+        txt(x == null ? '—' : fmtL(x), M + w0 + i * wc, y + 32, wc, 'center');
+      });
+      y += L;
+    });
+    g.strokeStyle = '#D8D0C4'; g.lineWidth = 2; g.strokeRect(M, y - leit.length * L - 110, W - 2 * M, 110 + leit.length * L);
+  }
+  if (lab.length) {
+    g.fillStyle = '#D9480F'; g.font = '700 32px ' + F; txt('Laboratório (digitado à mão)', M, y + 40, W - 2 * M);
+    y += 70;
+    const col = [300, 300, 140, 160, 100];
+    const pos = col.map((_, i) => M + col.slice(0, i).reduce((s, n) => s + n, 0));
+    g.fillStyle = '#F3EDE4'; g.fillRect(M, y, W - 2 * M, 56);
+    g.fillStyle = '#333'; g.font = '700 22px ' + F;
+    ['Ponto', 'Parâmetro', 'Horário', 'Valor', 'Unid.'].forEach((t, i) => txt(t, pos[i] + 10, y + 37, col[i] - 20));
+    y += 56;
+    lab.forEach((l, k) => {
+      if (k % 2) { g.fillStyle = '#FAF7F2'; g.fillRect(M, y, W - 2 * M, L); }
+      g.fillStyle = '#222'; g.font = '500 22px ' + F;
+      [l.ponto, l.param, quandoCurto(l.quando), l.valor, l.unid || ''].forEach((t, i) => txt(t, pos[i] + 10, y + 32, col[i] - 20));
+      y += L;
+    });
+    g.strokeStyle = '#D8D0C4'; g.lineWidth = 2; g.strokeRect(M, y - lab.length * L - 56, W - 2 * M, 56 + lab.length * L);
+  }
+  g.fillStyle = '#D9480F'; g.fillRect(M, H - 100, W - 2 * M, 4);
+  g.fillStyle = '#7A7064'; g.font = '500 22px ' + F;
+  txt('MANUAL — valores digitados à mão no ' + NOME_PAINEL + '.', M, H - 58, W - 2 * M);
+  txt('Não são leituras ao vivo do Painel232.', M, H - 28, W - 2 * M);
+  return new Promise(ok => c.toBlob(b => ok(b), 'image/png'));
+}
+async function manualEnviarImagem(a, blob, nome, ds) {
+  const f = new File([blob], nome, { type: 'image/png' });
+  const local = 'r-' + crypto.randomUUID();
+  guardarArquivo({ id: local, nome, tipo: 'image/png' }, f);
+  anotarResultado({ id: local, dir: 'saiu', area: a.id, quem: ds.length > 1 ? 'todos' : ds[0].nome, nota: 'Manual', ts: Date.now() });
+  anexoEscolhido = f;
+  areaDoEnvio = a.id;
+  await mandarAlarme(ds, 'resultado', 'Manual · cartão');
+  areaDoEnvio = '';
+}
+
+function manualLigar(box) {
+  box.oninput = e => {
+    const k = e.target.dataset && e.target.dataset.m;
+    const sec = e.target.closest && e.target.closest('[data-manual-area]');
+    if (!k || !sec) return;
+    const id = sec.dataset.manualArea;
+    (manualRasc[id] = manualRasc[id] || {})[k] = e.target.value;
+  };
+  box.querySelectorAll('[data-manual-det]').forEach(det => det.addEventListener('toggle', () => {
+    manualAberto[det.dataset.manualDet] = det.open;
+    // Ao abrir, a data e a hora que ninguém mexeu passam a ser "agora".
+    if (det.open) {
+      const id = det.dataset.manualDet, r = manualRasc[id] || {};
+      const q = det.querySelector('[data-m="quando"]'); if (q && !r.quando) q.value = agoraLocal();
+      const h = det.querySelector('[data-m="lab-hora"]'); if (h && !r['lab-hora']) h.value = agoraLocal().slice(11);
+    }
+  }));
+  const area = id => manualAreas().find(a => a.id === id);
+  box.querySelectorAll('[data-m-leitura]').forEach(b => b.onclick = () => { unlock(); manualSalvarLeitura(area(b.dataset.mLeitura), b.closest('[data-manual-area]')); });
+  box.querySelectorAll('[data-m-lab]').forEach(b => b.onclick = () => { unlock(); manualSalvarLab(area(b.dataset.mLab), b.closest('[data-manual-area]')); });
+  box.querySelectorAll('[data-m-reenviar]').forEach(b => b.onclick = () => manualReenviar(area(b.dataset.mReenviar)));
+  box.querySelectorAll('[data-m-del]').forEach(b => b.onclick = () => {
+    if (!confirm('Apagar este lançamento manual deste aparelho? (Os operadores que já receberam continuam com ele.)')) return;
+    const id = b.closest('[data-manual-area]').dataset.manualArea;
+    const d = manualDe(id);
+    d.leituras = d.leituras.filter(x => x.id !== b.dataset.mDel);
+    d.lab = d.lab.filter(x => x.id !== b.dataset.mDel);
+    manualGravar(id, d);
+    desenharManual();
+  });
+  box.querySelectorAll('[data-m-img]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.mImg;
+    const blob = await manualCartao(area(id));
+    if (!blob) { manualMsg[id] = 'Lance alguma leitura ou análise antes de gerar a imagem.'; desenharManual(); return; }
+    if (manualPrevia) URL.revokeObjectURL(manualPrevia.url);
+    manualPrevia = { area: id, blob, url: URL.createObjectURL(blob) };
+    manualMsg[id] = '';
+    desenharManual();
+  });
+  const comPrevia = box.querySelector('.m-previa');
+  if (comPrevia && manualPrevia) {
+    const id = manualPrevia.area, nome = 'manual-area-' + id + '.png';
+    comPrevia.querySelector('[data-m-compartilhar]').onclick = () => abrirCom(manualPrevia.blob, nome, 'image/png');
+    comPrevia.querySelector('[data-m-img-fechar]').onclick = () => { URL.revokeObjectURL(manualPrevia.url); manualPrevia = null; desenharManual(); };
+    comPrevia.querySelector('[data-m-img-enviar]').onclick = async () => {
+      unlock();
+      const ds = manualDestinos();
+      if (!ds.length) { manualMsg[id] = 'Ainda não há operadores pareados para receber.'; desenharManual(); return; }
+      if (!myName()) { manualMsg[id] = 'Escreva o seu nome na aba Contato antes.'; desenharManual(); return; }
+      if (!bus || !bus.pronto()) { manualMsg[id] = 'Ainda sem ligação com os servidores. Espere "Escuta ligada".'; desenharManual(); return; }
+      const guardado = anexoEscolhido;
+      try { await manualEnviarImagem(area(id), manualPrevia.blob, nome, ds); } finally { anexoEscolhido = guardado; }
+      manualMsg[id] = 'Cartão enviado aos operadores. A entrega aparece no Histórico.';
+      desenharManual();
+    };
+  }
+}
+
+/** Operador (AA): guarda o lançamento manual que chegou do Zap, para mostrar na tela. */
+function manualReceber(msg) {
+  const c = msg.manual;
+  if (ROLE !== 'sinal' || !c || typeof c !== 'object') return;
+  const a = manualAreas().find(x => x.id === String(c.area));
+  const id = clean(c.id, 60);
+  if (!a || !id) return;
+  const d = manualDe(a.id);
+  if (d.leituras.concat(d.lab).some(x => x.id === id)) return;     // reenvio: já está
+  const q = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$/.test(String(c.quando)) ? String(c.quando).replace('T', ' ') : agoraLocal().replace('T', ' ');
+  const base = { id, quando: q, quem: clean(msg.who, 24) || NOME_PAINEL, ts: Date.now(), enviado: true };
+  if (c.tipo === 'lab') {
+    const lab = Object.assign(base, { tipo: 'lab', ponto: clean(c.ponto, 40), param: clean(c.param, 40), hora: clean(c.hora, 5), valor: clean(c.valor, 20), unid: clean(c.unid, 12) });
+    if (!lab.param || !lab.valor) return;
+    d.lab.unshift(lab);
+  } else {
+    const valores = {};
+    a.itens.forEach(it => { const t = clean(c.valores && c.valores[it.tag], 12); if (t && numL(t) != null) valores[it.tag] = t; });
+    if (!Object.keys(valores).length) return;
+    d.leituras.unshift(Object.assign(base, { tipo: 'leitura', valores }));
+  }
+  manualGravar(a.id, d);
+  desenharManual();
+}
+
 /* ————————————————— abas: Contato e Resultados ————————————————— */
 
 let aba = read('aba', 'contato') === 'resultados' ? 'resultados' : 'contato';
@@ -1485,7 +1869,9 @@ function showAlarm(data, who) {
   const criado = data.criado || data.ts;
   const antiga = Date.now() - criado > 2 * 60 * 1000 ? ' · mandada ' + quando(criado) : '';
   // Quem recebe vê o que o toque pede: "É urgente: venha agora…".
-  alarmEl.querySelector('.hint').textContent = tone[1] + ': ' + tone[5].charAt(0).toLowerCase() + tone[5].slice(1) + antiga;
+  alarmEl.querySelector('.hint').textContent = data.manual
+    ? 'Lançamento manual do ' + NOME_PAINEL + ': veja na aba Resultados' + antiga
+    : tone[1] + ': ' + tone[5].charAt(0).toLowerCase() + tone[5].slice(1) + antiga;
   clearInterval(ringing);
   if (nativo) {
     // No APK, quem toca é o alarme do aparelho (se o serviço ainda não tocou).
