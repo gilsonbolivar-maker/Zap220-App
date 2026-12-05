@@ -3,10 +3,10 @@ plugins {
 }
 
 /*
- * 220Sinal: cópia do Android do Sinal232 para a área 220.
- * Um projeto, dois apps: o AA220 (de cada operador) e o Zap/220 (o seu).
- * Os dois abrem a página do site numa WebView e ganham o que o navegador não
- * tem: escutar com a tela apagada e tocar o alarme do aparelho.
+ * Zap/220: Android do painel (Zap/220, com as 4 áreas) e dos apps dos operadores
+ * (AA220, AA410, AA170, AA160). Um projeto, cinco apps com pacotes diferentes, que
+ * instalam lado a lado. Todos abrem a página do site numa WebView e ganham o que o
+ * navegador não tem: escutar com a tela apagada e tocar o alarme do aparelho.
  */
 android {
     namespace 'io.github.gilsonbolivar.sinal'
@@ -15,26 +15,67 @@ android {
     defaultConfig {
         minSdk 24
         targetSdk 34
-        // versionCode sobe a cada APK novo; versionName acompanha o app do site.
-        versionCode 4
-        versionName '1.12.2'
+        // versionCode e versionName ficam em cada produto abaixo: o painel (Zap/220, com as
+        // 4 áreas) e os apps dos operadores AA220, AA410, AA170 e AA160. versionCode sobe a
+        // cada APK novo; versionName acompanha o app do site.
     }
 
     flavorDimensions 'papel'
     productFlavors {
-        sinal {
-            dimension 'papel'
-            applicationId 'io.github.gilsonbolivar.aa220'
-            buildConfigField 'String', 'ENDERECO', '"https://gilsonbolivar-maker.github.io/Oficina/220Sinal-sinal/"'
-            buildConfigField 'String', 'CAMINHO', '"/Oficina/220Sinal-sinal"'
-            resValue 'string', 'app_name', 'AA220'
-        }
         painel {
             dimension 'papel'
             applicationId 'io.github.gilsonbolivar.sinal220'
+            versionCode 10
+            versionName '1.14.0'
             buildConfigField 'String', 'ENDERECO', '"https://gilsonbolivar-maker.github.io/Zap220-App/"'
-            buildConfigField 'String', 'CAMINHO', '"/Zap220-App"'
+            buildConfigField 'String', 'CAMINHO', '"/Zap220-App/"'
+            buildConfigField 'String', 'APK_VERSAO', '"https://github.com/gilsonbolivar-maker/Oficina/releases/download/zap220-app-apk/apk-versao.json"'
+            buildConfigField 'String', 'APK_LINK', '"https://github.com/gilsonbolivar-maker/Oficina/releases/download/zap220-app-apk/zap220.apk"'
             resValue 'string', 'app_name', 'Zap/220'
+        }
+        aa220 {
+            dimension 'papel'
+            applicationId 'io.github.gilsonbolivar.aa220'
+            versionCode 10
+            versionName '1.14.0'
+            buildConfigField 'String', 'ENDERECO', '"https://gilsonbolivar-maker.github.io/Zap220-App/aa220/"'
+            buildConfigField 'String', 'CAMINHO', '"/Zap220-App/aa220"'
+            buildConfigField 'String', 'APK_VERSAO', '"https://github.com/gilsonbolivar-maker/Oficina/releases/download/zap220-app-apk/apk-versao-aa220.json"'
+            buildConfigField 'String', 'APK_LINK', '"https://github.com/gilsonbolivar-maker/Oficina/releases/download/zap220-app-apk/aa220.apk"'
+            resValue 'string', 'app_name', 'AA220'
+        }
+        aa410 {
+            dimension 'papel'
+            applicationId 'io.github.gilsonbolivar.aa410'
+            versionCode 10
+            versionName '1.5.0'
+            buildConfigField 'String', 'ENDERECO', '"https://gilsonbolivar-maker.github.io/Zap220-App/aa410/"'
+            buildConfigField 'String', 'CAMINHO', '"/Zap220-App/aa410"'
+            buildConfigField 'String', 'APK_VERSAO', '"https://github.com/gilsonbolivar-maker/Oficina/releases/download/zap220-app-apk/apk-versao-aa410.json"'
+            buildConfigField 'String', 'APK_LINK', '"https://github.com/gilsonbolivar-maker/Oficina/releases/download/zap220-app-apk/aa410.apk"'
+            resValue 'string', 'app_name', 'AA410'
+        }
+        aa170 {
+            dimension 'papel'
+            applicationId 'io.github.gilsonbolivar.aa170'
+            versionCode 10
+            versionName '1.1.0'
+            buildConfigField 'String', 'ENDERECO', '"https://gilsonbolivar-maker.github.io/Zap220-App/aa170/"'
+            buildConfigField 'String', 'CAMINHO', '"/Zap220-App/aa170"'
+            buildConfigField 'String', 'APK_VERSAO', '"https://github.com/gilsonbolivar-maker/Oficina/releases/download/zap220-app-apk/apk-versao-aa170.json"'
+            buildConfigField 'String', 'APK_LINK', '"https://github.com/gilsonbolivar-maker/Oficina/releases/download/zap220-app-apk/aa170.apk"'
+            resValue 'string', 'app_name', 'AA170'
+        }
+        aa160 {
+            dimension 'papel'
+            applicationId 'io.github.gilsonbolivar.aa160'
+            versionCode 10
+            versionName '1.1.0'
+            buildConfigField 'String', 'ENDERECO', '"https://gilsonbolivar-maker.github.io/Zap220-App/aa160/"'
+            buildConfigField 'String', 'CAMINHO', '"/Zap220-App/aa160"'
+            buildConfigField 'String', 'APK_VERSAO', '"https://github.com/gilsonbolivar-maker/Oficina/releases/download/zap220-app-apk/apk-versao-aa160.json"'
+            buildConfigField 'String', 'APK_LINK', '"https://github.com/gilsonbolivar-maker/Oficina/releases/download/zap220-app-apk/aa160.apk"'
+            resValue 'string', 'app_name', 'AA160'
         }
     }
 

@@ -101,11 +101,6 @@ public class MainActivity extends Activity {
         conferirApkNovo();
     }
 
-    private static final String APK_VERSAO =
-        "https://gilsonbolivar-maker.github.io/Zap220-App/apk-versao.json";
-    private static final String APK_LINK =
-        "https://github.com/gilsonbolivar-maker/Oficina/releases/download/zap220-app-apk/zap220.apk";
-
     /**
      * O APK só abre o site ao vivo; mudanças da página chegam sozinhas.
      * Esta checagem é só do aplicativo em si (versionCode), quando sai um APK novo.
@@ -116,7 +111,7 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             try {
                 java.net.HttpURLConnection c = (java.net.HttpURLConnection)
-                    new java.net.URL(APK_VERSAO).openConnection();
+                    new java.net.URL(BuildConfig.APK_VERSAO).openConnection();
                 c.setConnectTimeout(8000);
                 c.setReadTimeout(8000);
                 c.setInstanceFollowRedirects(true);
@@ -132,8 +127,8 @@ public class MainActivity extends Activity {
                 JSONObject j = new JSONObject(out.toString("UTF-8"));
                 if (j.getInt("versionCode") <= BuildConfig.VERSION_CODE) return;
                 String nome = j.optString("versionName", "");
-                String link = j.optString("apk", APK_LINK);
-                if (link.isEmpty()) link = APK_LINK;
+                String link = j.optString("apk", BuildConfig.APK_LINK);
+                if (link.isEmpty()) link = BuildConfig.APK_LINK;
                 final String versao = nome;
                 final String baixar = link;
                 runOnUiThread(() -> oferecerApkNovo(versao, baixar));
