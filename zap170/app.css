@@ -191,3 +191,26 @@ textarea::placeholder { color: rgba(243, 237, 228, .7); }
 .tab-m td.fora-l { color: #ff5a4e; font-weight: 700; }
 .m-del { min-height: 2rem; padding: 0 .4rem; }
 .m-previa img { display: block; width: 100%; margin-top: .6rem; border-radius: .6rem; background: #fff; }
+
+/* Folha de laboratório da AA-170 (mesmo desenho da planilha: duas linhas, cabeçalho vermelho). */
+.lab170-cab { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-top: 1.2rem; flex-wrap: wrap; }
+.lab170-cab .lab-l { margin: 0; }
+.lab170-marca { background: #E10600; color: #fff; font-weight: 800; letter-spacing: .1em; padding: .35rem .7rem; border-radius: .5rem; font-size: .9rem; }
+.lab170-dias { margin-top: .5rem; }
+.lab170-dias .mini.on { background: #E10600; border-color: #E10600; color: #fff; }
+.lab170-folha { display: flex; flex-direction: column; gap: .7rem; overflow-x: auto; padding-bottom: .4rem; margin-top: .5rem; -webkit-overflow-scrolling: touch; }
+.lab170-linha { display: flex; gap: .6rem; align-items: flex-start; }
+.lab170-bloco { flex: 0 0 auto; min-width: 10.5rem; }
+.lab170-bloco.largo { min-width: 16.5rem; }
+.lab170-bloco.grupo { display: flex; gap: .6rem; min-width: 0; }
+.lab170 .tab-l { margin-top: .35rem; }
+.lab170 .tab-l table { font-variant-numeric: tabular-nums; }
+.lab170 .tab-l th, .lab170 .tab-l td { padding: .32rem .38rem; }
+.lab170 thead th, .lab170 .tab-l th:first-child { background: #E10600; color: #fff; }
+.lab170 .tab-l td:first-child { background: var(--surface); font-weight: 650; }
+.lab170 .tab-l td:nth-child(2), .lab170 .tab-l th:nth-child(2) { text-align: center; white-space: nowrap; min-width: 0; color: inherit; }
+.lab170 .pto { display: block; font-size: .68rem; font-weight: 500; color: rgba(255,255,255,.85); letter-spacing: .02em; }
+.lab170 td.preenchido { font-weight: 650; }
+.lab170-edit input { margin: 0; padding: .28rem .32rem; border-radius: .4rem; min-height: 0; min-width: 3.2rem; width: 100%; font-size: .82rem; }
+.lab170-edit .tab-l td { padding: .2rem .25rem; }
+.lab170-edit .tab-l td:first-child, .lab170-edit .tab-l th:first-child { text-align: left; }

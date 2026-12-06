@@ -1,0 +1,19 @@
+{
+  "area": "170",
+  "folha": [
+    {
+      "data": "2026-12-06",
+      "valores": [
+        { "ponto": "AP-1702", "hora": "00:00", "param": "pH", "valor": "6,64" },
+        { "ponto": "AP-1702", "hora": "00:00", "param": "NH3", "valor": "0,03" },
+        { "ponto": "AP-1702", "hora": "04:00", "param": "pH", "valor": "4,36" },
+
+        { "ponto": "AP-1703", "hora": "00:00", "param": "pH", "valor": "6,64" },
+        { "ponto": "AP-1703", "hora": "00:00", "param": "NH3", "valor": "0,06" },
+        { "ponto": "AP-1703", "hora": "04:00", "param": "pH", "valor": "4,22" },
+
+        { "ponto": "AP-1705", "hora": "00:00", "param": "U3O8sol", "valor": "980,0" }
+      ]
+    }
+  ]
+}
