@@ -17,7 +17,7 @@
    ———————————————————————————————————————————————————————————— */
 'use strict';
 
-const VERSAO = '1.6.0';   // precisa casar com a VERSAO do sw.js
+const VERSAO = '1.7.0';   // precisa casar com a VERSAO do sw.js
 
 const ROLE = document.body.dataset.role;          // 'painel' | 'sinal'
 const NOME_PAINEL = 'Zap410';                    // o que a pessoa lê; o papel interno continua "painel"
@@ -1032,7 +1032,7 @@ function anotarResultado(item) {
   desenharResultados();
 }
 function blocoResultados() {
-  return '<div id="l232" class="l232"></div><div id="manual" class="manual"></div>' +
+  return '<div id="l232" class="l232"></div><div id="lab410" class="lab410"></div><div id="manual" class="manual"></div>' +
     '<details class="historico"><summary>Imagens de resultado</summary>' +
     '<section class="resultados">' +
     field('nota-resultado', 'Escrever junto (opcional)', { max: 80, ph: 'Ex.: amostra das 14h' }) +
@@ -1047,6 +1047,7 @@ function blocoResultados() {
 function ligarResultados(destinos) {
   destinosResultado = () => destinos;
   desenharManual();
+  carregarLab410();
   const input = $('#arquivo-resultado');
   if (!input) return;
   let area = AREAS_RESULTADO[0];
@@ -1298,6 +1299,79 @@ function vigiarLeituras() {
   if (leiturasTimer) return;
   puxarLeituras();
   leiturasTimer = setInterval(puxarLeituras, 30000);
+}
+
+/* ————————————————— laboratório da AA-410 (folha) ————————————————— */
+/*
+ * Os pontos de análise da AA-410 (AP-4102, AP-4104, AP-4106, AP-4111) não
+ * têm horário fixo (muda de dia para dia, ao contrário da 160/170). Por
+ * isso não há grade de horas: os valores do dia vêm de lab-410.json
+ * (publicado com o app) e aparecem como uma lista, na ordem dos pontos.
+ * Para lançar um valor novo, use "Lançar manual" (Laboratório) como hoje;
+ * a folha publicada é atualizada à parte, a partir das fotos do papel.
+ */
+const LAB410_ORDEM = ['AP-4102', 'AP-4104', 'AP-4106', 'AP-4111'];
+const LAB410_UNIDADES = { Turbidez: 'UT', Cl2: 'ppm', pH: '-', CE: 'µS/cm' };
+function lab410DataHoje() { return agoraLocal().slice(0, 10); }
+function lab410DataBr(d) {
+  const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? m[3] + '/' + m[2] + '/' + m[1] : String(d || '');
+}
+function lab410Url() {
+  const s = document.querySelector('script[src*="app.js"]');
+  try { return new URL('lab-410.json', (s && s.src) || location.href).href; }
+  catch { return 'lab-410.json'; }
+}
+let lab410Folha = [];
+let lab410Data = '';
+let lab410Carregando = false;
+function lab410Datas() {
+  const s = new Set();
+  lab410Folha.forEach(f => { if (f && f.data) s.add(f.data); });
+  s.add(lab410DataHoje());
+  return [...s].sort().reverse();
+}
+function lab410ValoresDoDia(data) {
+  const valores = ((lab410Folha.find(f => f.data === data) || {}).valores || []).slice();
+  return valores.sort((a, b) => {
+    const i = LAB410_ORDEM.indexOf(a.ponto) - LAB410_ORDEM.indexOf(b.ponto);
+    return i || String(a.hora).localeCompare(String(b.hora));
+  });
+}
+function desenharLab410() {
+  const box = $('#lab410');
+  if (!box) return;
+  const datas = lab410Datas();
+  if (!lab410Data || !datas.includes(lab410Data)) lab410Data = datas.includes(lab410DataHoje()) ? lab410DataHoje() : (datas[0] || lab410DataHoje());
+  const valores = lab410ValoresDoDia(lab410Data);
+  box.innerHTML =
+    '<h3 class="lab-l">Laboratório · folha AA-410</h3>' +
+    '<div class="row">' + datas.map(d =>
+      '<button type="button" class="mini' + (d === lab410Data ? ' on' : '') + '" data-lab410-dia="' + esc(d) + '">' + esc(lab410DataBr(d)) +
+      (d === lab410DataHoje() ? ' · hoje' : '') + '</button>').join('') + '</div>' +
+    (valores.length
+      ? '<div class="tab-l"><table><thead><tr><th>Ponto</th><th>Parâmetro</th><th>Horário</th><th>Valor</th><th>Unid.</th></tr></thead><tbody>' +
+        valores.map(v => '<tr><td>' + esc(v.ponto) + '</td><td>' + esc(v.param) + '</td><td>' + esc(v.hora) +
+          '</td><td>' + esc(v.valor) + '</td><td>' + esc(LAB410_UNIDADES[v.param] || '') + '</td></tr>').join('') + '</tbody></table></div>'
+      : '<p class="muted">' + esc(lab410DataBr(lab410Data)) + ' · ainda sem valores lançados nesta folha.</p>');
+  box.querySelectorAll('[data-lab410-dia]').forEach(b => b.onclick = () => { lab410Data = b.dataset.lab410Dia; desenharLab410(); });
+}
+async function carregarLab410() {
+  if (lab410Carregando) return;
+  lab410Carregando = true;
+  try {
+    const r = await fetch(lab410Url(), { cache: 'no-store' });
+    if (r.ok) {
+      const d = await r.json();
+      const folha = Array.isArray(d && d.folha) ? d.folha : [];
+      lab410Folha = folha.filter(f => f && /^\d{4}-\d{2}-\d{2}$/.test(f.data) && Array.isArray(f.valores)).map(f => ({
+        data: f.data,
+        valores: f.valores.map(v => ({ ponto: v.ponto, hora: v.hora, param: v.param, valor: v.valor == null ? '' : String(v.valor) }))
+      }));
+    }
+  } catch {}
+  lab410Carregando = false;
+  desenharLab410();
 }
 
 /* ————————————————— lançar manual ————————————————— */

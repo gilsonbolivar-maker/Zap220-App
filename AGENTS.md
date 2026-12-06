@@ -35,7 +35,7 @@ PWA estático (HTML, CSS e JavaScript puro, sem build), publicado no GitHub Page
 - A página do operador carrega o `app.js` do painel da própria área: `aa220/` usa `../app.js`, `aa410/` usa `../zap410/app.js`, `aa170/` usa `../zap170/app.js`, `aa160/` usa `../zap160/app.js`. O que diferencia painel de operador é `data-role` no `<body>` (`painel` ou `sinal`). **Mudou o `app.js` de uma área, mudou painel e operador juntos.**
 - O painel da raiz (Zap/220) mostra as outras áreas em abas (`areas.js`: lista `QUADROS` com `zap410/`, `zap170/`, `zap160/` dentro de iframes). Cada quadro continua sendo o app da sua área.
 - Outros arquivos: `android/` (projeto Android), `apk-versao.json` (versão do APK do painel), `atualizar.html` (força atualização), `README.md`, `.github/workflows/`.
-- Folhas de laboratório: `zap160/lab-160.json` e `zap170/lab-170.json`.
+- Folhas de laboratório: `zap160/lab-160.json`, `zap170/lab-170.json` e `zap410/lab-410.json` (este último sem horário fixo; seção 2.4).
 
 **Workflows do repositório** (`.github/workflows/`):
 - `pages.yml` ("Publicar no GitHub Pages"): roda a cada push na `main` (e manualmente). Leva uns 20 segundos. Tem uma trava: só publica se o commit for o mais novo da `main` (reexecutar publicação antiga falha de propósito). Se o `deploy-pages` falhar, tenta de novo sozinho.
@@ -113,9 +113,11 @@ Aplicativo TanStack Start (React) em Node 22 com Postgres. É o "Painel AA-232":
 - "Gerar imagem do cartão" cria um PNG com as últimas leituras e a faixa MANUAL e manda como anexo.
 - O formulário só aparece com `ROLE === 'painel'`; o operador vê a lista do que chegou.
 
-### 2.4 Folhas de laboratório 160 e 170
+### 2.4 Folhas de laboratório 160, 170 e 410
 
-Aba **Resultados** do Zap160/Zap170 (e do AA160/AA170, só leitura), desenhadas como a planilha em papel. Os valores do dia vêm do arquivo da pasta do painel (`lab-160.json`, `lab-170.json`) — os dois apps leem o mesmo arquivo — e se misturam com o que for lançado à mão. O service worker busca esse arquivo **primeiro na rede** e cai no cache se estiver sem internet.
+Aba **Resultados** do Zap160/Zap170/Zap410 (e do AA160/AA170/AA410, só leitura), desenhadas como a planilha em papel. Os valores do dia vêm do arquivo da pasta do painel (`lab-160.json`, `lab-170.json`, `lab-410.json`) — painel e operador leem o mesmo arquivo — e, em 160/170, se misturam com o que for lançado à mão. O service worker busca esse arquivo **primeiro na rede** e cai no cache se estiver sem internet.
+
+**410 é diferente de 160/170: não tem horário fixo.** Os pontos AP-4102 (Pto-44, Turbidez), AP-4104 (Pto-107, Cl2), AP-4106 (Pto-47, pH e Cl2) e AP-4111 (Pto-42, pH e CE) não têm grade de horas certas (`LAB410_ORDEM` em `zap410/app.js`; sem `LAB..._BLOCOS`/`LINHAS` de horário). A tela mostra os valores do `lab-410.json` como lista simples por dia, sem grade editável — **quem atualiza o `lab-410.json` é o Claude Code/Codex, a partir das fotos que o Gilson manda** (fluxo da seção 4.1, adaptado: sem horário fixo, não precisa confirmar "desenho", só a leitura dos valores). Lançamento avulso continua pelo "Lançar manual → Laboratório" de sempre (ponto/parâmetro/hora/valor livre), que já existia e não muda.
 
 **Formato do arquivo** (as duas folhas):
 ```json
@@ -161,7 +163,7 @@ Completar horas que faltam: no Lançar manual do painel, preenche os campos vazi
 - **Histórico:** lista no aparelho (até 200 itens, chave `historico`) com tudo que saiu (alarmes, pedidos, manuais, apagados) e o estado de entrega.
 - **Armazenamento:** `localStorage` com prefixo por área: `220-`, `410-`, `170-`, `160-` seguidos do papel (`painel` ou `sinal`) e da chave (por exemplo `160-painel-manual`, `160-sinal-manual-rec`).
 - **Versão por área:** `const VERSAO` precisa ser **igual** em três lugares: `app.js` do painel, `sw.js` do painel e `sw.js` do operador. Correção → sobe o último número (1.3.0 → 1.3.1); recurso → o do meio (1.3.0 → 1.4.0). Atualize também a **tabela de versões do `README.md`**.
-- Versões atuais: **220 = 1.15.0**, **410 = 1.6.0**, **170 = 1.3.0**, **160 = 1.3.0**.
+- Versões atuais: **220 = 1.15.0**, **410 = 1.7.0**, **170 = 1.3.0**, **160 = 1.3.0**.
 - **Cache dos service workers:** `zap220-v<versão>` (raiz) e `z220-<pasta>-v<versão>` (`z220-aa220-v…`, `z220-zap410-v…`, `z220-aa410-v…`, `z220-zap170-v…`, `z220-aa170-v…`, `z220-zap160-v…`, `z220-aa160-v…`). Subir a `VERSAO` troca o cache e faz os aparelhos baixarem a versão nova. O `atualizar.html` de cada pasta desregistra o service worker e apaga só o cache do app (pessoas, convites e histórico ficam) e reabre a página nova. Não reaproveite nomes de cache da Oficina nem do Zap.das.Areas (mesma origem do GitHub Pages).
 - Seletor de arquivo: não use `accept=".json,…"` (no iPad deixa os arquivos cinza).
 
