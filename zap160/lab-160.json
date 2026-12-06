@@ -1,0 +1,42 @@
+{
+  "area": "160",
+  "folha": [
+    {
+      "data": "2026-12-06",
+      "valores": [
+        { "ponto": "AP-1601", "hora": "00:00", "param": "U3O8", "valor": "1.875" },
+        { "ponto": "AP-1601", "hora": "00:00", "param": "Cl", "valor": "2,4" },
+        { "ponto": "AP-1601", "hora": "00:00", "param": "H+", "valor": "12,7" },
+        { "ponto": "AP-1601", "hora": "00:00", "param": "SO4", "valor": "62,8" },
+        { "ponto": "AP-1601", "hora": "04:00", "param": "U3O8", "valor": "1.865" },
+        { "ponto": "AP-1601", "hora": "08:00", "param": "U3O8", "valor": "1.885" },
+
+        { "ponto": "AP-1605", "hora": "00:00", "param": "U3O8", "valor": "12,9" },
+        { "ponto": "AP-1605", "hora": "00:00", "param": "Cl", "valor": "1,4" },
+        { "ponto": "AP-1605", "hora": "00:00", "param": "H+", "valor": "10,0" },
+        { "ponto": "AP-1605", "hora": "04:00", "param": "U3O8", "valor": "20,0" },
+        { "ponto": "AP-1605", "hora": "08:00", "param": "U3O8", "valor": "24,9" },
+
+        { "ponto": "AP-1610", "hora": "00:00", "param": "U3O8", "valor": "25.576" },
+        { "ponto": "AP-1610", "hora": "04:00", "param": "U3O8", "valor": "25.768" },
+        { "ponto": "AP-1610", "hora": "08:00", "param": "U3O8", "valor": "21.922" },
+
+        { "ponto": "AP-1603", "hora": "00:00", "param": "U3O8", "valor": "617" },
+        { "ponto": "AP-1603", "hora": "04:00", "param": "U3O8", "valor": "172" },
+        { "ponto": "AP-1603", "hora": "08:00", "param": "U3O8", "valor": "218" },
+
+        { "ponto": "AP-1604", "hora": "00:00", "param": "U3O8", "valor": "117" },
+        { "ponto": "AP-1604", "hora": "04:00", "param": "U3O8", "valor": "977" },
+        { "ponto": "AP-1604", "hora": "08:00", "param": "U3O8", "valor": "797" },
+
+        { "ponto": "AP-1606", "hora": "00:00", "param": "U3O8", "valor": "2.961" },
+        { "ponto": "AP-1606", "hora": "08:00", "param": "U3O8", "valor": "2.031" },
+
+        { "ponto": "AP-1607", "hora": "00:00", "param": "U3O8", "valor": "1.149" },
+
+        { "ponto": "AP-1611", "hora": "00:00", "param": "U3O8", "valor": "30,8" },
+        { "ponto": "AP-1611", "hora": "08:00", "param": "U3O8", "valor": "191,4" }
+      ]
+    }
+  ]
+}

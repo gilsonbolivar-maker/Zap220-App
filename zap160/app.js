@@ -17,7 +17,7 @@
    ———————————————————————————————————————————————————————————— */
 'use strict';
 
-const VERSAO = '1.1.0';   // precisa casar com a VERSAO do sw.js
+const VERSAO = '1.2.0';   // precisa casar com a VERSAO do sw.js
 
 const ROLE = document.body.dataset.role;          // 'painel' | 'sinal'
 const NOME_PAINEL = 'Zap160';                    // o que a pessoa lê; o papel interno continua "painel"
@@ -1027,7 +1027,7 @@ function anotarResultado(item) {
   desenharResultados();
 }
 function blocoResultados() {
-  return '<div id="l232" class="l232"></div><div id="manual" class="manual"></div>' +
+  return '<div id="l232" class="l232"></div><div id="lab160" class="lab160"></div><div id="manual" class="manual"></div>' +
     '<details class="historico"><summary>Imagens de resultado</summary>' +
     '<section class="resultados">' +
     field('nota-resultado', 'Escrever junto (opcional)', { max: 80, ph: 'Ex.: amostra das 14h' }) +
@@ -1042,6 +1042,7 @@ function blocoResultados() {
 function ligarResultados(destinos) {
   destinosResultado = () => destinos;
   desenharManual();
+  carregarLab160();
   const input = $('#arquivo-resultado');
   if (!input) return;
   let area = AREAS_RESULTADO[0];
@@ -1223,11 +1224,12 @@ function blocoArea(a) {
       '</tbody></table></div>';
   } else h += '<p class="muted">Nenhuma coleta registrada ainda neste turno.</p>';
   const lab = a.lab || [];
-  h += '<h3 class="lab-l">Laboratório · ' + esc(a.area) + '</h3>' + (lab.length
-    ? '<div class="tab-l"><table><thead><tr><th>Ponto</th><th>Parâmetro</th><th>Horário</th><th>Valor</th><th>Unid.</th></tr></thead><tbody>' +
+  if (lab.length) {
+    h += '<h3 class="lab-l">Laboratório · ao vivo · ' + esc(a.area) + '</h3>' +
+      '<div class="tab-l"><table><thead><tr><th>Ponto</th><th>Parâmetro</th><th>Horário</th><th>Valor</th><th>Unid.</th></tr></thead><tbody>' +
       lab.map(l => '<tr><td>' + esc(l.ponto) + '</td><td>' + esc(l.param) + '</td><td>' + esc(l.hora) +
-        '</td><td>' + esc(l.valor) + '</td><td>' + esc(l.unid || '') + '</td></tr>').join('') + '</tbody></table></div>'
-    : '<p class="muted">Nenhuma análise da ' + esc(a.area) + ' lançada ainda.</p>');
+        '</td><td>' + esc(l.valor) + '</td><td>' + esc(l.unid || '') + '</td></tr>').join('') + '</tbody></table></div>';
+  }
   return h;
 }
 function conteudoLeituras() {
@@ -1300,6 +1302,188 @@ function vigiarLeituras() {
   leiturasTimer = setInterval(puxarLeituras, 30000);
 }
 
+/* ————————————————— laboratório da AA-160 (folha) ————————————————— */
+/*
+ * A planilha de laboratório da AA-160 (pontos AP-1601…1611, horas 00h às 20h)
+ * fica nesta tela, no Zap e no AA160. Os valores do dia vêm de lab-160.json
+ * (publicado com o app, os dois lados leem o mesmo arquivo) e se misturam
+ * com o que o Zap lança à mão. O que o Gilson completar depois vai aos
+ * operadores pela mensagem cifrada de sempre. A entrada automática do 232
+ * continua à parte, acima, quando houver.
+ */
+const LAB160_HORAS = ['00:00', '04:00', '08:00', '12:00', '16:00', '20:00'];
+const LAB160_PARAMS = [
+  { id: 'U3O8', rotulo: 'U₃O₈', unid: 'ppm' },
+  { id: 'Cl', rotulo: 'Cl⁻', unid: 'g/L' },
+  { id: 'H+', rotulo: 'H⁺', unid: 'g/L' },
+  { id: 'SO4', rotulo: 'SO₄²⁻', unid: 'g/L' },
+  { id: 'SS', rotulo: 'SS', unid: 'ppm' }
+];
+const LAB160_BLOCOS = [
+  { cheio: true, pontos: [
+    { id: 'AP-1601', pto: 'Pto-10' },
+    { id: 'AP-1605', pto: 'Pto-14' },
+    { id: 'AP-1610', pto: 'Pto-16' }
+  ], params: ['U3O8', 'Cl', 'H+', 'SO4', 'SS'] },
+  { cheio: false, pontos: [
+    { id: 'AP-1603', pto: 'Pto-12' },
+    { id: 'AP-1604', pto: 'Pto-13' },
+    { id: 'AP-1606', pto: 'Pto-15' }
+  ], params: ['U3O8'] },
+  { cheio: false, pontos: [
+    { id: 'AP-1607', pto: 'Pto-19' },
+    { id: 'AP-1608', pto: 'Pto-18' },
+    { id: 'AP-1611', pto: 'Pto-17' }
+  ], params: ['U3O8'] }
+];
+const LAB160_PONTOS = LAB160_BLOCOS.flatMap(b => b.pontos);
+function lab160ParamPorId(id) { return LAB160_PARAMS.find(p => p.id === id); }
+function lab160HoraRotulo(h) { return String(h || '').replace(':', 'h'); }
+function lab160NormHora(h) {
+  const m = String(h || '').match(/(\d{1,2})[:hH](\d{2})/);
+  return m ? doisD(+m[1]) + ':' + m[2] : '';
+}
+function lab160ParamId(p) {
+  const s = String(p || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9+]/g, '');
+  if (/^U3O8/.test(s) || s === 'U308') return 'U3O8';
+  if (s === 'CL') return 'Cl';
+  if (s === 'H+' || s === 'H') return 'H+';
+  if (s === 'SO4' || s === 'SO42') return 'SO4';
+  if (s === 'SS') return 'SS';
+  return '';
+}
+function lab160PontoId(p) {
+  const s = String(p || '').toUpperCase().replace(/\s+/g, '');
+  const m = s.match(/AP-?160(\d)/);
+  if (!m) return '';
+  const id = 'AP-160' + m[1];
+  return LAB160_PONTOS.some(x => x.id === id) ? id : '';
+}
+function lab160Chave(ponto, hora, param) { return ponto + '|' + hora + '|' + param; }
+function lab160DataHoje() { return agoraLocal().slice(0, 10); }
+function lab160DataBr(d) {
+  const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? m[3] + '/' + m[2] + '/' + m[1] : String(d || '');
+}
+function lab160Url() {
+  const s = document.querySelector('script[src*="app.js"]');
+  try { return new URL('lab-160.json', (s && s.src) || location.href).href; }
+  catch { return 'lab-160.json'; }
+}
+function lab160ValorOk(t) { return t === '' || /^\d{1,6}([.,]\d{1,4})?$/.test(t); }
+
+let lab160Folha = [];          // [{ data, valores: [{ ponto, hora, param, valor }] }]
+let lab160Data = '';           // dia mostrado na folha
+let lab160Carregando = false;
+
+function lab160Datas() {
+  const s = new Set();
+  lab160Folha.forEach(f => { if (f && f.data) s.add(f.data); });
+  const d = typeof manualDe === 'function' ? manualDe('160') : { lab: [], lab160: {} };
+  Object.keys(d.lab160 || {}).forEach(x => s.add(x));
+  (d.lab || []).forEach(l => {
+    if (!lab160EhCelula(l)) return;
+    const dia = String(l.quando || '').slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dia)) s.add(dia);
+  });
+  s.add(lab160DataHoje());
+  return [...s].sort().reverse();
+}
+function lab160EhCelula(l) {
+  return !!(lab160PontoId(l && l.ponto) && lab160ParamId(l && l.param) && lab160NormHora(l && (l.hora || l.quando)));
+}
+// Junta o arquivo do dia com o que foi lançado à mão neste aparelho (o manual ganha).
+function lab160Celulas(data) {
+  const mapa = {};
+  const folha = (lab160Folha.find(f => f.data === data) || {}).valores || [];
+  folha.forEach(v => {
+    const ponto = lab160PontoId(v.ponto), hora = lab160NormHora(v.hora), param = lab160ParamId(v.param);
+    if (!ponto || !hora || !param || v.valor == null || v.valor === '') return;
+    mapa[lab160Chave(ponto, hora, param)] = { valor: String(v.valor), origem: 'folha' };
+  });
+  const d = manualDe('160');
+  (d.lab || []).forEach(l => {
+    if (String(l.quando || '').slice(0, 10) !== data || !lab160EhCelula(l)) return;
+    const ponto = lab160PontoId(l.ponto), hora = lab160NormHora(l.hora || l.quando), param = lab160ParamId(l.param);
+    mapa[lab160Chave(ponto, hora, param)] = { valor: String(l.valor), origem: 'manual', item: l };
+  });
+  const dia = (d.lab160 || {})[data] || {};
+  Object.keys(dia).forEach(k => {
+    const c = dia[k];
+    if (!c || c.valor == null || c.valor === '') return;
+    mapa[k] = { valor: String(c.valor), origem: 'manual', item: c };
+  });
+  return mapa;
+}
+function lab160TemValor(data) { return Object.keys(lab160Celulas(data)).length > 0; }
+
+function lab160TabelaPonto(pt, params, celulas, editavel, data) {
+  const cols = params.map(id => lab160ParamPorId(id)).filter(Boolean);
+  let h = '<div class="tab-l"><table><thead><tr><th colspan="' + (1 + cols.length) + '">' + esc(pt.id) +
+    '<span class="pto">' + esc(pt.pto) + '</span></th></tr><tr><th>Hora</th>' +
+    cols.map(c => '<th>' + esc(c.rotulo) + '<br><small>' + esc(c.unid) + '</small></th>').join('') + '</tr></thead><tbody>';
+  LAB160_HORAS.forEach(hora => {
+    h += '<tr><td>' + esc(lab160HoraRotulo(hora)) + '</td>';
+    cols.forEach(c => {
+      const k = lab160Chave(pt.id, hora, c.id);
+      const at = celulas[k];
+      const val = at ? at.valor : '';
+      if (editavel) {
+        const r = (manualRasc['160'] || {})['l160:' + k];
+        const v = r != null ? r : val;
+        h += '<td><input data-m="l160:' + esc(k) + '" inputmode="decimal" maxlength="12" autocomplete="off" aria-label="' +
+          esc(pt.id + ' ' + c.rotulo + ' ' + lab160HoraRotulo(hora)) + '" value="' + esc(v) + '"></td>';
+      } else {
+        h += '<td' + (val ? ' class="preenchido"' : '') + '>' + (val ? esc(val) : '') + '</td>';
+      }
+    });
+    h += '</tr>';
+  });
+  return h + '</tbody></table></div>';
+}
+function lab160FolhaHtml(data, editavel) {
+  const celulas = lab160Celulas(data);
+  return '<div class="lab160-folha' + (editavel ? ' lab160-edit' : '') + '">' + LAB160_BLOCOS.map(b =>
+    '<div class="lab160-bloco' + (b.cheio ? ' cheio' : '') + '">' +
+    b.pontos.map(pt => lab160TabelaPonto(pt, b.params, celulas, editavel, data)).join('') +
+    '</div>').join('') + '</div>';
+}
+function desenharLab160() {
+  const box = $('#lab160');
+  if (!box) return;
+  const datas = lab160Datas();
+  if (!lab160Data || !datas.includes(lab160Data)) lab160Data = datas.includes(lab160DataHoje()) ? lab160DataHoje() : (datas[0] || lab160DataHoje());
+  const tem = lab160TemValor(lab160Data);
+  box.innerHTML =
+    '<div class="lab160-cab"><h3 class="lab-l">Laboratório · AA-160 ' + SELO_MANUAL + '</h3>' +
+    '<span class="lab160-marca">AA-160</span></div>' +
+    '<div class="row lab160-dias">' + datas.map(d =>
+      '<button type="button" class="mini' + (d === lab160Data ? ' on' : '') + '" data-lab160-dia="' + esc(d) + '">' + esc(lab160DataBr(d)) +
+      (d === lab160DataHoje() ? ' · hoje' : '') + '</button>').join('') + '</div>' +
+    '<p class="muted">' + esc(lab160DataBr(lab160Data)) + (tem
+      ? ' · valores lançados à mão (o ponto e a vírgula ficam como na planilha).'
+      : ' · ainda sem valores neste dia.' + (ROLE === 'painel' ? ' Use Lançar manual para preencher as horas que faltam.' : '')) + '</p>' +
+    lab160FolhaHtml(lab160Data, false);
+  box.querySelectorAll('[data-lab160-dia]').forEach(b => b.onclick = () => { lab160Data = b.dataset.lab160Dia; desenharLab160(); desenharManual(); });
+}
+async function carregarLab160() {
+  if (lab160Carregando) return;
+  lab160Carregando = true;
+  try {
+    const r = await fetch(lab160Url(), { cache: 'no-store' });
+    if (r.ok) {
+      const d = await r.json();
+      const folha = Array.isArray(d && d.folha) ? d.folha : [];
+      lab160Folha = folha.filter(f => f && /^\d{4}-\d{2}-\d{2}$/.test(f.data) && Array.isArray(f.valores)).map(f => ({
+        data: f.data,
+        valores: f.valores.map(v => ({ ponto: v.ponto, hora: v.hora, param: v.param, valor: v.valor == null ? '' : String(v.valor) }))
+      }));
+    }
+  } catch {}
+  lab160Carregando = false;
+  desenharLab160();
+}
+
 /* ————————————————— lançar manual ————————————————— */
 
 /*
@@ -1332,13 +1516,18 @@ const manualChave = () => ROLE === 'painel' ? 'manual' : 'manual-rec';
 function manualDe(area) {
   const t = read(manualChave(), {});
   const m = (t && typeof t === 'object' && !Array.isArray(t) && t[area]) || {};
-  return { leituras: Array.isArray(m.leituras) ? m.leituras : [], lab: Array.isArray(m.lab) ? m.lab : [] };
+  const lab160 = (m.lab160 && typeof m.lab160 === 'object' && !Array.isArray(m.lab160)) ? m.lab160 : {};
+  return { leituras: Array.isArray(m.leituras) ? m.leituras : [], lab: Array.isArray(m.lab) ? m.lab : [], lab160 };
 }
 function manualGravar(area, d) {
   const t = read(manualChave(), {});
   const todo = t && typeof t === 'object' && !Array.isArray(t) ? t : {};
   const novo = (a, b) => String(b.quando).localeCompare(String(a.quando));
-  todo[area] = { leituras: d.leituras.sort(novo).slice(0, MANUAL_MAX), lab: d.lab.sort(novo).slice(0, MANUAL_MAX) };
+  todo[area] = {
+    leituras: d.leituras.sort(novo).slice(0, MANUAL_MAX),
+    lab: d.lab.sort(novo).slice(0, MANUAL_MAX),
+    lab160: d.lab160 && typeof d.lab160 === 'object' && !Array.isArray(d.lab160) ? d.lab160 : {}
+  };
   write(manualChave(), todo);
 }
 const manualFora = (it, v) => v != null && ((it.l != null && v < it.l) || (it.h != null && v > it.h));
@@ -1362,12 +1551,17 @@ function manualForm(a) {
       '<input id="m-' + id + '-v-' + esc(it.tag) + '" data-m="v:' + esc(it.tag) + '" inputmode="decimal" maxlength="12" placeholder="' + esc(it.unit || '') +
       '" value="' + v('v:' + it.tag) + '" autocomplete="off"></div>').join('') + '</div>' +
     '<button class="btn alert" type="button" data-m-leitura="' + id + '">Salvar leituras</button>' +
-    '<h3 class="lab-l">Laboratório</h3>' +
-    '<div class="m-grade">' + campo('lab-ponto', 'Ponto', 'Ex.: TQ-2202', 'maxlength="40"') + campo('lab-param', 'Parâmetro', 'Ex.: pH', 'maxlength="40"') +
+    '<h3 class="lab-l">Laboratório · folha AA-160</h3>' +
+    campo('lab160-data', 'Dia da folha', '', 'type="date"').replace('value="' + v('lab160-data') + '"', 'value="' + esc(r['lab160-data'] || lab160Data || lab160DataHoje()) + '"') +
+    '<p class="muted">Preencha as horas que faltam. Os valores ficam como você digitar (1.875 ou 12,9). O selo ' + SELO_MANUAL + ' continua valendo.</p>' +
+    lab160FolhaHtml(r['lab160-data'] || lab160Data || lab160DataHoje(), true) +
+    '<button class="btn alert" type="button" data-m-lab160="' + id + '">Salvar laboratório</button>' +
+    '<details class="historico"><summary>Outra análise (ponto avulso)</summary>' +
+    '<div class="m-grade">' + campo('lab-ponto', 'Ponto', 'Ex.: TQ-1602', 'maxlength="40"') + campo('lab-param', 'Parâmetro', 'Ex.: pH', 'maxlength="40"') +
     campo('lab-hora', 'Hora', '', 'type="time"').replace('value="' + v('lab-hora') + '"', 'value="' + esc(r['lab-hora'] || agoraLocal().slice(11)) + '"') +
     campo('lab-valor', 'Valor', 'Ex.: 7,2', 'maxlength="20"') + '</div>' +
     campo('lab-unid', 'Unidade', 'Ex.: mg/L (pode ficar vazia)', 'maxlength="12"') +
-    '<button class="btn alert" type="button" data-m-lab="' + id + '">＋ Adicionar análise</button>' +
+    '<button class="btn alert" type="button" data-m-lab="' + id + '">＋ Adicionar análise</button></details>' +
     '<p class="muted m-estado" data-m-estado="' + id + '">' + esc(manualMsg[id] || '') + '</p>' +
     (faltam && manualDestinos().length ? '<button class="btn surface" type="button" data-m-reenviar="' + id + '">Enviar aos operadores o que falta (' + faltam + ')</button>' : '') +
     '<button class="btn surface" type="button" data-m-img="' + id + '">🖼 Gerar imagem do cartão</button>' +
@@ -1380,11 +1574,14 @@ function manualForm(a) {
 }
 function manualPendentes(area) {
   const d = manualDe(area);
-  return d.leituras.concat(d.lab).filter(x => !x.enviado).length;
+  let n = d.leituras.concat(d.lab).filter(x => !x.enviado).length;
+  Object.values(d.lab160 || {}).forEach(dia => Object.values(dia || {}).forEach(c => { if (c && !c.enviado) n++; }));
+  return n;
 }
 function manualLista(a, d, painel) {
   let h = '<h3 class="pedidos-titulo">' + (painel ? 'Lançado à mão' : 'Lançado à mão pelo ' + esc(NOME_PAINEL)) + ' · área ' + a.id + ' ' + SELO_MANUAL + '</h3>';
-  if (!d.leituras.length && !d.lab.length) {
+  const temLab160 = Object.values(d.lab160 || {}).some(dia => Object.values(dia || {}).some(c => c && c.valor));
+  if (!d.leituras.length && !d.lab.length && !temLab160) {
     return h + '<p class="muted">' + (painel ? 'Nada lançado à mão ainda.' : 'Nada lançado à mão ainda. O que o ' + esc(NOME_PAINEL) + ' digitar aparece aqui.') + '</p>';
   }
   const ult = {};
@@ -1410,10 +1607,11 @@ function manualLista(a, d, painel) {
         return '<td' + (manualFora(it, numL(x)) ? ' class="fora-l"' : '') + '>' + esc(x == null ? '—' : fmtL(x)) + '</td>';
       }).join('') + apagar(l.id) + '</tr>').join('') + '</tbody></table></div>';
   }
-  if (d.lab.length) {
-    h += '<h3 class="lab-l">Laboratório · manual</h3><div class="tab-l tab-m"><table><thead><tr><th>Ponto</th><th>Parâmetro</th><th>Horário</th><th>Valor</th><th>Unid.</th>' +
+  const labAvulso = d.lab.filter(l => !lab160EhCelula(l));
+  if (labAvulso.length) {
+    h += '<h3 class="lab-l">Laboratório · outra análise ' + SELO_MANUAL + '</h3><div class="tab-l tab-m"><table><thead><tr><th>Ponto</th><th>Parâmetro</th><th>Horário</th><th>Valor</th><th>Unid.</th>' +
       (painel ? '<th></th>' : '') + '</tr></thead><tbody>' +
-      d.lab.slice(0, 15).map(l => '<tr><td>✍ ' + esc(l.ponto) + '</td><td>' + esc(l.param) + '</td><td>' + esc(quandoCurto(l.quando)) +
+      labAvulso.slice(0, 15).map(l => '<tr><td>✍ ' + esc(l.ponto) + '</td><td>' + esc(l.param) + '</td><td>' + esc(quandoCurto(l.quando)) +
         '</td><td>' + esc(l.valor) + '</td><td>' + esc(l.unid || '') + '</td>' + apagar(l.id) + '</tr>').join('') + '</tbody></table></div>';
   }
   return h;
@@ -1426,16 +1624,21 @@ function desenharManual() {
     '<section class="manual-area" data-manual-area="' + a.id + '">' + (painel ? manualForm(a) : '') + manualLista(a, manualDe(a.id), painel) + '</section>').join('');
   if (manualPrevia) { const im = box.querySelector('.m-previa img'); if (im) im.src = manualPrevia.url; }
   if (painel) manualLigar(box);
+  desenharLab160();
 }
 
 /** Manda um lançamento para os operadores (mesmo caminho dos resultados). Devolve se saiu. */
 async function manualEnviar(area, item) {
   const ds = manualDestinos();
   if (!ds.length || !myName() || !bus || !bus.pronto()) return false;
-  const carga = item.tipo === 'lab'
+  const carga = item.tipo === 'lab160'
+    ? { id: item.id, area, tipo: 'lab160', data: item.data, celulas: item.celulas }
+    : item.tipo === 'lab'
     ? { id: item.id, area, tipo: 'lab', quando: item.quando, ponto: item.ponto, param: item.param, hora: item.hora, valor: item.valor, unid: item.unid }
     : { id: item.id, area, tipo: 'leitura', quando: item.quando, valores: item.valores };
-  const nota = 'Manual · ' + (item.tipo === 'lab' ? 'lab ' + item.param : Object.keys(item.valores).length + ' leitura(s)') + ' · ' + area;
+  const nota = 'Manual · ' + (item.tipo === 'lab160'
+    ? 'lab AA-160 ' + lab160DataBr(item.data) + ' (' + item.celulas.length + ')'
+    : item.tipo === 'lab' ? 'lab ' + item.param : Object.keys(item.valores).length + ' leitura(s)') + ' · ' + area;
   const guardado = anexoEscolhido;
   anexoEscolhido = null;
   try { await mandarAlarme(ds, TOM_MANUAL, nota, { manual: carga }); }
@@ -1445,7 +1648,9 @@ async function manualEnviar(area, item) {
 function manualMarcarEnviado(area, id) {
   const d = manualDe(area);
   const x = d.leituras.concat(d.lab).find(y => y.id === id);
-  if (x) { x.enviado = true; manualGravar(area, d); }
+  if (x) { x.enviado = true; manualGravar(area, d); return; }
+  Object.values(d.lab160 || {}).forEach(dia => Object.values(dia || {}).forEach(c => { if (c && c.id === id) c.enviado = true; }));
+  manualGravar(area, d);
 }
 function manualTexto(area, ok) {
   if (ok) return 'Salvo e enviado aos operadores. A entrega aparece no Histórico.';
@@ -1454,7 +1659,9 @@ function manualTexto(area, ok) {
   return 'Salvo. Ainda sem ligação com os servidores: use "Enviar aos operadores o que falta" quando a escuta ligar.';
 }
 function manualHistorico(item, area) {
-  const resumo = item.tipo === 'lab'
+  const resumo = item.tipo === 'lab160'
+    ? 'lab AA-160 ' + lab160DataBr(item.data) + ': ' + item.celulas.length + ' valor(es)'
+    : item.tipo === 'lab'
     ? 'lab ' + item.param + ' (' + item.ponto + ') = ' + item.valor + (item.unid ? ' ' + item.unid : '')
     : Object.keys(item.valores).map(t => t + ' ' + item.valores[t]).join(', ');
   registrar({ id: 'h-' + item.id, dir: 'saiu', quem: 'manual', tone: 'manual', manual: true, note: clean('Área ' + area + ' · ' + resumo, 80), ts: Date.now(), estado: '' });
@@ -1499,11 +1706,71 @@ async function manualSalvarLab(a, box) {
   manualMsg[a.id] = manualTexto(a.id, ok);
   desenharManual();
 }
+async function manualSalvarLab160(a, box) {
+  const dataEl = box.querySelector('[data-m="lab160-data"]');
+  const data = (dataEl && dataEl.value) || lab160Data || lab160DataHoje();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) { manualMsg[a.id] = 'Escolha o dia da folha.'; desenharManual(); return; }
+  const atuais = lab160Celulas(data);
+  const celulas = [];
+  let ruim = '';
+  box.querySelectorAll('[data-m^="l160:"]').forEach(el => {
+    const t = clean(el.value, 12);
+    const k = el.dataset.m.slice(5);
+    const [ponto, hora, param] = k.split('|');
+    if (!t) return;
+    if (!lab160ValorOk(t)) { ruim = ponto + ' ' + lab160HoraRotulo(hora); return; }
+    if (atuais[k] && atuais[k].valor === t) return;
+    const p = lab160ParamPorId(param);
+    celulas.push({ id: 'm-' + crypto.randomUUID(), ponto, hora, param, valor: t, unid: p ? p.unid : '' });
+  });
+  if (ruim) { manualMsg[a.id] = 'Valor inválido em ' + ruim + '. Use o formato da planilha (ex.: 1.875 ou 12,9).'; desenharManual(); return; }
+  if (!celulas.length) { manualMsg[a.id] = 'Nada novo para salvar neste dia. Digite um valor que ainda esteja vazio, ou altere um que já está lá.'; desenharManual(); return; }
+  const d = manualDe(a.id);
+  d.lab160 = d.lab160 || {};
+  const dia = d.lab160[data] = d.lab160[data] || {};
+  celulas.forEach(c => { dia[lab160Chave(c.ponto, c.hora, c.param)] = { id: c.id, valor: c.valor, unid: c.unid, ts: Date.now(), quem: myName(), enviado: false }; });
+  manualGravar(a.id, d);
+  lab160Data = data;
+  const item = { id: 'm-' + crypto.randomUUID(), tipo: 'lab160', data, celulas, quem: myName(), ts: Date.now(), enviado: false };
+  manualHistorico(item, a.id);
+  Object.keys(manualRasc[a.id] || {}).filter(k => k.startsWith('l160:')).forEach(k => delete manualRasc[a.id][k]);
+  const ok = await manualEnviar(a.id, item);
+  if (ok) {
+    celulas.forEach(c => manualMarcarEnviado(a.id, c.id));
+    item.enviado = true;
+  }
+  manualMsg[a.id] = (ok || !manualDestinos().length || !bus || !bus.pronto() ? manualTexto(a.id, ok) : manualTexto(a.id, false));
+  if (ok) manualMsg[a.id] = celulas.length + ' valor(es) salvos e enviados aos operadores. A entrega aparece no Histórico.';
+  else manualMsg[a.id] = celulas.length + ' valor(es) salvos neste aparelho. ' + manualTexto(a.id, false);
+  desenharManual();
+}
+function lab160PendentesAgrupados(d) {
+  const porDia = {};
+  Object.entries(d.lab160 || {}).forEach(([data, dia]) => {
+    const celulas = [];
+    Object.entries(dia || {}).forEach(([k, c]) => {
+      if (!c || c.enviado || !c.valor) return;
+      const [ponto, hora, param] = k.split('|');
+      celulas.push({ id: c.id, ponto, hora, param, valor: c.valor, unid: c.unid || '' });
+    });
+    if (celulas.length) porDia[data] = celulas;
+  });
+  return porDia;
+}
 async function manualReenviar(a) {
   const d = manualDe(a.id);
   let n = 0;
   for (const x of d.leituras.concat(d.lab).filter(y => !y.enviado).reverse()) {
-    if (await manualEnviar(a.id, x)) { manualMarcarEnviado(a.id, x.id); n++; } else break;
+    if (await manualEnviar(a.id, x)) { manualMarcarEnviado(a.id, x.id); n++; } else {
+      manualMsg[a.id] = n ? n + ' lançamento(s) enviado(s) aos operadores.' : manualTexto(a.id, false);
+      desenharManual();
+      return;
+    }
+  }
+  for (const [data, celulas] of Object.entries(lab160PendentesAgrupados(d))) {
+    const item = { id: 'm-' + crypto.randomUUID(), tipo: 'lab160', data, celulas };
+    if (await manualEnviar(a.id, item)) { celulas.forEach(c => manualMarcarEnviado(a.id, c.id)); n += celulas.length; }
+    else break;
   }
   manualMsg[a.id] = n ? n + ' lançamento(s) enviado(s) aos operadores.' : manualTexto(a.id, false);
   desenharManual();
@@ -1512,7 +1779,16 @@ async function manualReenviar(a) {
 /* O cartão em imagem: as últimas leituras e análises lançadas à mão, com a faixa "MANUAL". */
 function manualCartao(a) {
   const d = manualDe(a.id);
-  const leit = d.leituras.slice(0, 8), lab = d.lab.slice(0, 14);
+  const leit = d.leituras.slice(0, 8);
+  const labAvulso = d.lab.filter(l => !lab160EhCelula(l)).slice(0, 8);
+  const diaCartao = lab160Datas().find(x => lab160TemValor(x)) || '';
+  const folhaCartao = diaCartao ? Object.entries(lab160Celulas(diaCartao)).map(([k, c]) => {
+    const [ponto, hora, param] = k.split('|');
+    const p = lab160ParamPorId(param);
+    return { ponto, param: p ? p.rotulo : param, quando: diaCartao + ' ' + hora, valor: c.valor, unid: p ? p.unid : '' };
+  }) : [];
+  const lab = folhaCartao.concat(labAvulso).slice(0, 40);
+
   if (!leit.length && !lab.length) return Promise.resolve(null);
   const itens = a.itens.filter(it => leit.some(l => l.valores && l.valores[it.tag] != null));
   const W = 1080, M = 40, L = 46;
@@ -1617,6 +1893,14 @@ function manualLigar(box) {
   const area = id => manualAreas().find(a => a.id === id);
   box.querySelectorAll('[data-m-leitura]').forEach(b => b.onclick = () => { unlock(); manualSalvarLeitura(area(b.dataset.mLeitura), b.closest('[data-manual-area]')); });
   box.querySelectorAll('[data-m-lab]').forEach(b => b.onclick = () => { unlock(); manualSalvarLab(area(b.dataset.mLab), b.closest('[data-manual-area]')); });
+  box.querySelectorAll('[data-m-lab160]').forEach(b => b.onclick = () => { unlock(); manualSalvarLab160(area(b.dataset.mLab160), b.closest('[data-manual-area]')); });
+  box.querySelectorAll('[data-m="lab160-data"]').forEach(el => el.onchange = () => {
+    const id = el.closest('[data-manual-area]').dataset.manualArea;
+    (manualRasc[id] = manualRasc[id] || {})['lab160-data'] = el.value;
+    Object.keys(manualRasc[id]).filter(k => k.startsWith('l160:')).forEach(k => delete manualRasc[id][k]);
+    lab160Data = el.value;
+    desenharManual();
+  });
   box.querySelectorAll('[data-m-reenviar]').forEach(b => b.onclick = () => manualReenviar(area(b.dataset.mReenviar)));
   box.querySelectorAll('[data-m-del]').forEach(b => b.onclick = () => {
     if (!confirm('Apagar este lançamento manual deste aparelho? (Os operadores que já receberam continuam com ele.)')) return;
@@ -1666,7 +1950,20 @@ function manualReceber(msg) {
   if (d.leituras.concat(d.lab).some(x => x.id === id)) return;     // reenvio: já está
   const q = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$/.test(String(c.quando)) ? String(c.quando).replace('T', ' ') : agoraLocal().replace('T', ' ');
   const base = { id, quando: q, quem: clean(msg.who, 24) || NOME_PAINEL, ts: Date.now(), enviado: true };
-  if (c.tipo === 'lab') {
+  if (c.tipo === 'lab160') {
+    const data = String(c.data || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || !Array.isArray(c.celulas)) return;
+    d.lab160 = d.lab160 || {};
+    const dia = d.lab160[data] = d.lab160[data] || {};
+    c.celulas.forEach(v => {
+      const ponto = lab160PontoId(v && v.ponto), hora = lab160NormHora(v && v.hora), param = lab160ParamId(v && v.param);
+      const valor = clean(v && v.valor, 12);
+      if (!ponto || !hora || !param || !valor || !lab160ValorOk(valor)) return;
+      const cid = clean(v && v.id, 60) || id;
+      dia[lab160Chave(ponto, hora, param)] = { id: cid, valor, unid: clean(v && v.unid, 12), ts: Date.now(), quem: base.quem, enviado: true };
+    });
+    lab160Data = data;
+  } else if (c.tipo === 'lab') {
     const lab = Object.assign(base, { tipo: 'lab', ponto: clean(c.ponto, 40), param: clean(c.param, 40), hora: clean(c.hora, 5), valor: clean(c.valor, 20), unid: clean(c.unid, 12) });
     if (!lab.param || !lab.valor) return;
     d.lab.unshift(lab);
@@ -1693,6 +1990,7 @@ function mostrarAba() {
   app.querySelectorAll('[data-aba]').forEach(b => b.classList.toggle('on', b.dataset.aba === aba));
   app.querySelectorAll('[data-conteudo]').forEach(c => { c.hidden = c.dataset.conteudo !== aba; });
   vigiarLeituras();
+  if (aba === 'resultados') desenharLab160();
 }
 function ligarAbas() {
   app.querySelectorAll('[data-aba]').forEach(b => b.onclick = () => { aba = b.dataset.aba; write('aba', aba); mostrarAba(); });

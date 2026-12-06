@@ -2,9 +2,9 @@
    receber, precisa de internet). Página vem da rede quando dá; o resto, do cache. */
 'use strict';
 
-const VERSAO = '1.1.0';   // precisa casar com a VERSAO do app.js
+const VERSAO = '1.2.0';   // precisa casar com a VERSAO do app.js
 const CACHE_APP = 'z220-aa160-v' + VERSAO;
-const ARQUIVOS = ['.', 'index.html', '../zap160/app.js', '../zap160/app.css', 'manifest.webmanifest',
+const ARQUIVOS = ['.', 'index.html', '../zap160/app.js', '../zap160/app.css', '../zap160/lab-160.json', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', ev => {
@@ -31,6 +31,13 @@ self.addEventListener('notificationclick', ev => {
 self.addEventListener('fetch', ev => {
   const req = ev.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  if (/lab-160\.json$/.test(new URL(req.url).pathname)) {
+    ev.respondWith(fetch(req).then(resp => {
+      if (resp && resp.ok) { const copia = resp.clone(); caches.open(CACHE_APP).then(c => c.put(req, copia)); }
+      return resp;
+    }).catch(() => caches.match(req)));
+    return;
+  }
   if (req.mode === 'navigate') {
     ev.respondWith(fetch(req)
       .then(resp => { const copia = resp.clone(); caches.open(CACHE_APP).then(c => c.put(req, copia)); return resp; })
