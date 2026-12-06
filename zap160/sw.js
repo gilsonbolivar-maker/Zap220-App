@@ -2,7 +2,7 @@
    receber, precisa de internet). Página vem da rede quando dá; o resto, do cache. */
 'use strict';
 
-const VERSAO = '1.2.0';   // precisa casar com a VERSAO do app.js
+const VERSAO = '1.3.0';   // precisa casar com a VERSAO do app.js
 const CACHE_APP = 'z220-zap160-v' + VERSAO;
 const ARQUIVOS = ['.', 'index.html', 'app.js', 'app.css', 'lab-160.json', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];

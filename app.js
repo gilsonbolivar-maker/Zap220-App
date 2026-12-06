@@ -17,7 +17,7 @@
    ———————————————————————————————————————————————————————————— */
 'use strict';
 
-const VERSAO = '1.14.0';   // precisa casar com a VERSAO do sw.js
+const VERSAO = '1.15.0';   // precisa casar com a VERSAO do sw.js
 
 const ROLE = document.body.dataset.role;          // 'painel' | 'sinal'
 const NOME_PAINEL = 'Zap/220';                    // o que a pessoa lê; o papel interno continua "painel"
@@ -472,7 +472,7 @@ async function recebeu(msg, rota, repetida) {
   }
   // Toda mensagem que importa (alarme, resposta) é confirmada — mesmo repetida,
   // porque é o "chegou" que faz o outro lado parar de mandar e apagar a guardada.
-  if (msg.kind === 'alarme' || msg.kind === 'resposta') responder(rota.chave, { kind: 'chegou', ref: msg.id });
+  if (msg.kind === 'alarme' || msg.kind === 'resposta' || msg.kind === 'apagar') responder(rota.chave, { kind: 'chegou', ref: msg.id });
 
   if (msg.kind === 'parte') { receberParte(msg, rota); return; }
   if (msg.kind === 'pedir') {
@@ -487,6 +487,11 @@ async function recebeu(msg, rota, repetida) {
     return;
   }
 
+  if (msg.kind === 'apagar') {
+    // O Zap apagou um lançamento: some da tela do operador, sem tocar nem abrir alarme.
+    if (!repetida) manualReceber(msg);
+    return;
+  }
   if (msg.kind === 'alarme') {
     if (repetida) return;
     if (msg.anexo) receberFicha(msg, rota);
@@ -1530,6 +1535,7 @@ function pararLeituras() { clearInterval(leiturasTimer); leiturasTimer = null; }
  * quem digita é só o Zap.
  */
 const MANUAL_MAX = 60;
+const APAGADOS_MAX = 400;   // lápides guardadas (itens apagados que não podem voltar)
 const TOM_MANUAL = 'olha';
 function manualAreas() { return [{ id: '220', itens: ITENS_220 }]; }
 const manualRasc = {};      // o que foi digitado e ainda não foi salvo (sobrevive ao redesenho da tela)
@@ -1551,13 +1557,22 @@ const manualChave = () => ROLE === 'painel' ? 'manual' : 'manual-rec';
 function manualDe(area) {
   const t = read(manualChave(), {});
   const m = (t && typeof t === 'object' && !Array.isArray(t) && t[area]) || {};
-  return { leituras: Array.isArray(m.leituras) ? m.leituras : [], lab: Array.isArray(m.lab) ? m.lab : [] };
+  const obj = o => (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
+  return { leituras: Array.isArray(m.leituras) ? m.leituras : [], lab: Array.isArray(m.lab) ? m.lab : [], apagados: obj(m.apagados) };
 }
 function manualGravar(area, d) {
   const t = read(manualChave(), {});
   const todo = t && typeof t === 'object' && !Array.isArray(t) ? t : {};
   const novo = (a, b) => String(b.quando).localeCompare(String(a.quando));
-  todo[area] = { leituras: d.leituras.sort(novo).slice(0, MANUAL_MAX), lab: d.lab.sort(novo).slice(0, MANUAL_MAX) };
+  // Lápides (itens apagados): as que ainda não foram mandadas ficam sempre; das outras, as mais novas.
+  const ap = Object.entries(d.apagados || {}).filter(([, v]) => v && typeof v === 'object');
+  const pend = ap.filter(([, v]) => !v.enviado);
+  const feitas = ap.filter(([, v]) => v.enviado).sort((x, y) => (y[1].ts || 0) - (x[1].ts || 0)).slice(0, APAGADOS_MAX);
+  todo[area] = {
+    leituras: d.leituras.sort(novo).slice(0, MANUAL_MAX),
+    lab: d.lab.sort(novo).slice(0, MANUAL_MAX),
+    apagados: Object.fromEntries(pend.concat(feitas))
+  };
   write(manualChave(), todo);
 }
 const manualFora = (it, v) => v != null && ((it.l != null && v < it.l) || (it.h != null && v > it.h));
@@ -1599,7 +1614,9 @@ function manualForm(a) {
 }
 function manualPendentes(area) {
   const d = manualDe(area);
-  return d.leituras.concat(d.lab).filter(x => !x.enviado).length;
+  let n = d.leituras.concat(d.lab).filter(x => !x.enviado).length;
+  Object.values(d.apagados || {}).forEach(v => { if (v && !v.enviado) n++; });
+  return n;
 }
 function manualLista(a, d, painel) {
   let h = '<h3 class="pedidos-titulo">' + (painel ? 'Lançado à mão' : 'Lançado à mão pelo ' + esc(NOME_PAINEL)) + ' · área ' + a.id + ' ' + SELO_MANUAL + '</h3>';
@@ -1664,7 +1681,9 @@ async function manualEnviar(area, item) {
 function manualMarcarEnviado(area, id) {
   const d = manualDe(area);
   const x = d.leituras.concat(d.lab).find(y => y.id === id);
-  if (x) { x.enviado = true; manualGravar(area, d); }
+  if (x) { x.enviado = true; manualGravar(area, d); return; }
+  if (d.apagados[id]) { d.apagados[id].enviado = true; manualGravar(area, d); return; }
+  manualGravar(area, d);
 }
 function manualTexto(area, ok) {
   if (ok) return 'Salvo e enviado aos operadores. A entrega aparece no Histórico.';
@@ -1720,9 +1739,19 @@ async function manualSalvarLab(a, box) {
 }
 async function manualReenviar(a) {
   const d = manualDe(a.id);
-  let n = 0;
+  let n = 0, falhou = false;
   for (const x of d.leituras.concat(d.lab).filter(y => !y.enviado).reverse()) {
-    if (await manualEnviar(a.id, x)) { manualMarcarEnviado(a.id, x.id); n++; } else break;
+    if (await manualEnviar(a.id, x)) { manualMarcarEnviado(a.id, x.id); n++; } else { falhou = true; break; }
+  }
+  if (!falhou) {
+    const alvos = Object.entries(d.apagados || {}).filter(([, v]) => v && !v.enviado).map(([id]) => id);
+    if (alvos.length) {
+      const carga = { id: 'x-' + crypto.randomUUID(), area: a.id, tipo: 'apagar', ts: Date.now(), alvos };
+      if (await manualEnviarApagar(a.id, carga, 'apagados pendentes (' + (alvos.length) + ')')) {
+        alvos.forEach(id => manualMarcarEnviado(a.id, id));
+        n += alvos.length;
+      }
+    }
   }
   manualMsg[a.id] = n ? n + ' lançamento(s) enviado(s) aos operadores.' : manualTexto(a.id, false);
   desenharManual();
@@ -1837,13 +1866,10 @@ function manualLigar(box) {
   box.querySelectorAll('[data-m-lab]').forEach(b => b.onclick = () => { unlock(); manualSalvarLab(area(b.dataset.mLab), b.closest('[data-manual-area]')); });
   box.querySelectorAll('[data-m-reenviar]').forEach(b => b.onclick = () => manualReenviar(area(b.dataset.mReenviar)));
   box.querySelectorAll('[data-m-del]').forEach(b => b.onclick = () => {
-    if (!confirm('Apagar este lançamento manual deste aparelho? (Os operadores que já receberam continuam com ele.)')) return;
+    if (!confirm('Apagar este lançamento no seu Zap e nos apps dos operadores?')) return;
     const id = b.closest('[data-manual-area]').dataset.manualArea;
-    const d = manualDe(id);
-    d.leituras = d.leituras.filter(x => x.id !== b.dataset.mDel);
-    d.lab = d.lab.filter(x => x.id !== b.dataset.mDel);
-    manualGravar(id, d);
-    desenharManual();
+    unlock();
+    manualApagarItem(id, b.dataset.mDel);
   });
   box.querySelectorAll('[data-m-img]').forEach(b => b.onclick = async () => {
     const id = b.dataset.mImg;
@@ -1873,6 +1899,67 @@ function manualLigar(box) {
   }
 }
 
+/* ——— apagar: some no Zap e nos apps dos operadores (a tabela fica; só o valor ou o lançamento sai) ——— */
+
+function manualResumoItem(item) {
+  return item.tipo === 'lab'
+    ? 'lab ' + item.param + ' (' + item.ponto + ') = ' + item.valor + (item.unid ? ' ' + item.unid : '')
+    : Object.keys(item.valores || {}).map(t => t + ' ' + item.valores[t]).join(', ');
+}
+function manualHistoricoApagar(area, resumo) {
+  registrar({ id: 'h-x-' + crypto.randomUUID(), dir: 'saiu', quem: 'manual', tone: 'manual', manual: true, note: clean('Área ' + area + ' · APAGADO: ' + resumo, 80), ts: Date.now(), estado: '' });
+}
+function manualTextoApagar(area, ok) {
+  if (ok) return 'Apagado no seu Zap e enviado aos operadores. O registro fica no Histórico.';
+  if (!manualDestinos().length) return 'Apagado neste aparelho. Ainda não há operadores pareados para receber.';
+  if (!myName()) return 'Apagado. Para avisar os operadores, escreva o seu nome na aba Contato e use "Enviar aos operadores o que falta".';
+  return 'Apagado. Ainda sem ligação com os servidores: use "Enviar aos operadores o que falta" quando a escuta ligar.';
+}
+/**
+ * Manda o "apagar" aos operadores. Vai como mensagem cifrada própria (kind 'apagar'): não toca nem abre
+ * alarme no operador, mas tem a mesma confirmação, o mesmo reenvio e a mesma mensagem guardada no servidor.
+ */
+async function manualEnviarApagar(area, carga, resumo) {
+  const ds = manualDestinos();
+  if (!ds.length || !myName() || !bus || !bus.pronto()) return false;
+  const grupo = ds.length > 1 ? crypto.randomUUID() : null;
+  for (const dest of ds) {
+    const agora = Date.now();
+    const msg = { id: crypto.randomUUID(), kind: 'apagar', who: myName(), ts: agora, criado: agora, note: clean('Apagar · ' + resumo, 80), manual: carga };
+    await enviarImportante(dest.chave, dest.nome, msg, grupo);
+  }
+  return true;
+}
+async function manualApagarItem(area, itemId) {
+  const d = manualDe(area);
+  const item = d.leituras.concat(d.lab).find(x => x.id === itemId);
+  const resumo = item ? manualResumoItem(item) : String(itemId);
+  d.leituras = d.leituras.filter(x => x.id !== itemId);
+  d.lab = d.lab.filter(x => x.id !== itemId);
+  const ts = Date.now();
+  d.apagados[itemId] = { ts, enviado: false };
+  manualGravar(area, d);
+  manualHistoricoApagar(area, resumo);
+  const carga = { id: 'x-' + crypto.randomUUID(), area, tipo: 'apagar', ts, alvos: [itemId] };
+  const ok = await manualEnviarApagar(area, carga, resumo);
+  if (ok) manualMarcarEnviado(area, itemId);
+  manualMsg[area] = manualTextoApagar(area, ok);
+  desenharManual();
+}
+/** Operador (AA): o Zap apagou. Tira da tela e guarda a lápide, para o que chegar atrasado não voltar. */
+function manualReceberApagar(a, d, c) {
+  const ts = +c.ts || Date.now();
+  (Array.isArray(c.alvos) ? c.alvos : []).slice(0, 200).forEach(x => {
+    const alvo = clean(x, 60);
+    if (!alvo) return;
+    d.leituras = d.leituras.filter(y => y.id !== alvo);
+    d.lab = d.lab.filter(y => y.id !== alvo);
+    d.apagados[alvo] = { ts, enviado: true };
+  });
+  manualGravar(a.id, d);
+  desenharManual();
+}
+
 /** Operador (AA): guarda o lançamento manual que chegou do Zap, para mostrar na tela. */
 function manualReceber(msg) {
   const c = msg.manual;
@@ -1881,7 +1968,9 @@ function manualReceber(msg) {
   const id = clean(c.id, 60);
   if (!a || !id) return;
   const d = manualDe(a.id);
+  if (c.tipo === 'apagar') { manualReceberApagar(a, d, c); return; }
   if (d.leituras.concat(d.lab).some(x => x.id === id)) return;     // reenvio: já está
+  if (d.apagados[id]) return;                                       // já foi apagado pelo Zap: não volta
   const q = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$/.test(String(c.quando)) ? String(c.quando).replace('T', ' ') : agoraLocal().replace('T', ' ');
   const base = { id, quando: q, quem: clean(msg.who, 24) || NOME_PAINEL, ts: Date.now(), enviado: true };
   if (c.tipo === 'lab') {
