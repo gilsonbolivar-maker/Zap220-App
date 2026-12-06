@@ -1,0 +1,4 @@
+/* Zap/Boss: só a casca das abas. Cada quadro (AA220/AA410/AA170/AA160) traz o próprio visual. */
+:root { --bg: #141210; --surface: #221F1B; --fg: #F3EDE4; --muted: #9C9388; --alert: #E10600; --line: #3A342C; --ok: #3fbf6f; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.4 system-ui, sans-serif; }
