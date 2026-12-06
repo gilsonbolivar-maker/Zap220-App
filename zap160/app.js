@@ -17,7 +17,7 @@
    ———————————————————————————————————————————————————————————— */
 'use strict';
 
-const VERSAO = '1.2.0';   // precisa casar com a VERSAO do sw.js
+const VERSAO = '1.3.0';   // precisa casar com a VERSAO do sw.js
 
 const ROLE = document.body.dataset.role;          // 'painel' | 'sinal'
 const NOME_PAINEL = 'Zap160';                    // o que a pessoa lê; o papel interno continua "painel"
@@ -470,7 +470,7 @@ async function recebeu(msg, rota, repetida) {
   }
   // Toda mensagem que importa (alarme, resposta) é confirmada — mesmo repetida,
   // porque é o "chegou" que faz o outro lado parar de mandar e apagar a guardada.
-  if (msg.kind === 'alarme' || msg.kind === 'resposta') responder(rota.chave, { kind: 'chegou', ref: msg.id });
+  if (msg.kind === 'alarme' || msg.kind === 'resposta' || msg.kind === 'apagar') responder(rota.chave, { kind: 'chegou', ref: msg.id });
 
   if (msg.kind === 'parte') { receberParte(msg, rota); return; }
   if (msg.kind === 'pedir') {
@@ -485,6 +485,11 @@ async function recebeu(msg, rota, repetida) {
     return;
   }
 
+  if (msg.kind === 'apagar') {
+    // O Zap apagou um lançamento: some da tela do operador, sem tocar nem abrir alarme.
+    if (!repetida) manualReceber(msg);
+    return;
+  }
   if (msg.kind === 'alarme') {
     if (repetida) return;
     if (msg.anexo) receberFicha(msg, rota);
@@ -1394,25 +1399,32 @@ function lab160EhCelula(l) {
 }
 // Junta o arquivo do dia com o que foi lançado à mão neste aparelho (o manual ganha).
 function lab160Celulas(data) {
-  const mapa = {};
+  // Cada fonte tem a sua hora (ts): arquivo do dia = 0, o que foi lançado à mão = a hora do lançamento,
+  // e a lápide de uma célula apagada. Vale a mais nova (empate: apagado). A lápide cobre o valor do arquivo.
+  const cand = {};
+  const poe = (k, c) => { const a = cand[k]; if (!a || c.ts > a.ts || (c.ts === a.ts && c.apagado)) cand[k] = c; };
   const folha = (lab160Folha.find(f => f.data === data) || {}).valores || [];
   folha.forEach(v => {
     const ponto = lab160PontoId(v.ponto), hora = lab160NormHora(v.hora), param = lab160ParamId(v.param);
     if (!ponto || !hora || !param || v.valor == null || v.valor === '') return;
-    mapa[lab160Chave(ponto, hora, param)] = { valor: String(v.valor), origem: 'folha' };
+    poe(lab160Chave(ponto, hora, param), { valor: String(v.valor), origem: 'folha', ts: 0 });
   });
   const d = manualDe('160');
   (d.lab || []).forEach(l => {
     if (String(l.quando || '').slice(0, 10) !== data || !lab160EhCelula(l)) return;
     const ponto = lab160PontoId(l.ponto), hora = lab160NormHora(l.hora || l.quando), param = lab160ParamId(l.param);
-    mapa[lab160Chave(ponto, hora, param)] = { valor: String(l.valor), origem: 'manual', item: l };
+    poe(lab160Chave(ponto, hora, param), { valor: String(l.valor), origem: 'manual', item: l, ts: +l.ts || 1 });
   });
   const dia = (d.lab160 || {})[data] || {};
   Object.keys(dia).forEach(k => {
     const c = dia[k];
-    if (!c || c.valor == null || c.valor === '') return;
-    mapa[k] = { valor: String(c.valor), origem: 'manual', item: c };
+    if (!c) return;
+    if (c.apagado) { poe(k, { apagado: true, ts: +c.ts || 1 }); return; }
+    if (c.valor == null || c.valor === '') return;
+    poe(k, { valor: String(c.valor), origem: 'manual', item: c, ts: +c.ts || 1 });
   });
+  const mapa = {};
+  Object.keys(cand).forEach(k => { if (!cand[k].apagado) mapa[k] = cand[k]; });
   return mapa;
 }
 function lab160TemValor(data) { return Object.keys(lab160Celulas(data)).length > 0; }
@@ -1495,6 +1507,7 @@ async function carregarLab160() {
  * quem digita é só o Zap.
  */
 const MANUAL_MAX = 60;
+const APAGADOS_MAX = 400;   // lápides guardadas (itens apagados que não podem voltar)
 const TOM_MANUAL = 'resultado';
 function manualAreas() { return [{ id: '160', itens: ITENS_232['AA-160'] || [] }]; }
 const manualRasc = {};      // o que foi digitado e ainda não foi salvo (sobrevive ao redesenho da tela)
@@ -1516,17 +1529,22 @@ const manualChave = () => ROLE === 'painel' ? 'manual' : 'manual-rec';
 function manualDe(area) {
   const t = read(manualChave(), {});
   const m = (t && typeof t === 'object' && !Array.isArray(t) && t[area]) || {};
-  const lab160 = (m.lab160 && typeof m.lab160 === 'object' && !Array.isArray(m.lab160)) ? m.lab160 : {};
-  return { leituras: Array.isArray(m.leituras) ? m.leituras : [], lab: Array.isArray(m.lab) ? m.lab : [], lab160 };
+  const obj = o => (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
+  return { leituras: Array.isArray(m.leituras) ? m.leituras : [], lab: Array.isArray(m.lab) ? m.lab : [], lab160: obj(m.lab160), apagados: obj(m.apagados) };
 }
 function manualGravar(area, d) {
   const t = read(manualChave(), {});
   const todo = t && typeof t === 'object' && !Array.isArray(t) ? t : {};
   const novo = (a, b) => String(b.quando).localeCompare(String(a.quando));
+  // Lápides (itens apagados): as que ainda não foram mandadas ficam sempre; das outras, as mais novas.
+  const ap = Object.entries(d.apagados || {}).filter(([, v]) => v && typeof v === 'object');
+  const pend = ap.filter(([, v]) => !v.enviado);
+  const feitas = ap.filter(([, v]) => v.enviado).sort((x, y) => (y[1].ts || 0) - (x[1].ts || 0)).slice(0, APAGADOS_MAX);
   todo[area] = {
     leituras: d.leituras.sort(novo).slice(0, MANUAL_MAX),
     lab: d.lab.sort(novo).slice(0, MANUAL_MAX),
-    lab160: d.lab160 && typeof d.lab160 === 'object' && !Array.isArray(d.lab160) ? d.lab160 : {}
+    lab160: d.lab160 && typeof d.lab160 === 'object' && !Array.isArray(d.lab160) ? d.lab160 : {},
+    apagados: Object.fromEntries(pend.concat(feitas))
   };
   write(manualChave(), todo);
 }
@@ -1553,7 +1571,7 @@ function manualForm(a) {
     '<button class="btn alert" type="button" data-m-leitura="' + id + '">Salvar leituras</button>' +
     '<h3 class="lab-l">Laboratório · folha AA-160</h3>' +
     campo('lab160-data', 'Dia da folha', '', 'type="date"').replace('value="' + v('lab160-data') + '"', 'value="' + esc(r['lab160-data'] || lab160Data || lab160DataHoje()) + '"') +
-    '<p class="muted">Preencha as horas que faltam. Os valores ficam como você digitar (1.875 ou 12,9). O selo ' + SELO_MANUAL + ' continua valendo.</p>' +
+    '<p class="muted">Preencha as horas que faltam. Os valores ficam como você digitar (1.875 ou 12,9). O selo ' + SELO_MANUAL + ' continua valendo. Para apagar um valor, esvazie o campo e toque em Salvar laboratório (some também nos apps dos operadores; a tabela continua).</p>' +
     lab160FolhaHtml(r['lab160-data'] || lab160Data || lab160DataHoje(), true) +
     '<button class="btn alert" type="button" data-m-lab160="' + id + '">Salvar laboratório</button>' +
     '<details class="historico"><summary>Outra análise (ponto avulso)</summary>' +
@@ -1575,6 +1593,7 @@ function manualForm(a) {
 function manualPendentes(area) {
   const d = manualDe(area);
   let n = d.leituras.concat(d.lab).filter(x => !x.enviado).length;
+  Object.values(d.apagados || {}).forEach(v => { if (v && !v.enviado) n++; });
   Object.values(d.lab160 || {}).forEach(dia => Object.values(dia || {}).forEach(c => { if (c && !c.enviado) n++; }));
   return n;
 }
@@ -1649,6 +1668,7 @@ function manualMarcarEnviado(area, id) {
   const d = manualDe(area);
   const x = d.leituras.concat(d.lab).find(y => y.id === id);
   if (x) { x.enviado = true; manualGravar(area, d); return; }
+  if (d.apagados[id]) { d.apagados[id].enviado = true; manualGravar(area, d); return; }
   Object.values(d.lab160 || {}).forEach(dia => Object.values(dia || {}).forEach(c => { if (c && c.id === id) c.enviado = true; }));
   manualGravar(area, d);
 }
@@ -1711,66 +1731,94 @@ async function manualSalvarLab160(a, box) {
   const data = (dataEl && dataEl.value) || lab160Data || lab160DataHoje();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) { manualMsg[a.id] = 'Escolha o dia da folha.'; desenharManual(); return; }
   const atuais = lab160Celulas(data);
-  const celulas = [];
+  const d0 = manualDe(a.id);
+  const celulas = [], apagar = [];
+  const agora = Date.now();
   let ruim = '';
   box.querySelectorAll('[data-m^="l160:"]').forEach(el => {
     const t = clean(el.value, 12);
     const k = el.dataset.m.slice(5);
     const [ponto, hora, param] = k.split('|');
-    if (!t) return;
+    // Campo esvaziado onde havia valor: apaga só esse valor (a tabela continua).
+    if (!t) { if (atuais[k]) { const it = atuais[k].item; apagar.push({ id: 'x-' + crypto.randomUUID(), data, ponto, hora, param, ts: agora, alvo: it && d0.lab.some(x => x.id === it.id) ? it.id : '' }); } return; }
     if (!lab160ValorOk(t)) { ruim = ponto + ' ' + lab160HoraRotulo(hora); return; }
     if (atuais[k] && atuais[k].valor === t) return;
     const p = lab160ParamPorId(param);
-    celulas.push({ id: 'm-' + crypto.randomUUID(), ponto, hora, param, valor: t, unid: p ? p.unid : '' });
+    celulas.push({ id: 'm-' + crypto.randomUUID(), ponto, hora, param, valor: t, unid: p ? p.unid : '', ts: agora });
   });
   if (ruim) { manualMsg[a.id] = 'Valor inválido em ' + ruim + '. Use o formato da planilha (ex.: 1.875 ou 12,9).'; desenharManual(); return; }
-  if (!celulas.length) { manualMsg[a.id] = 'Nada novo para salvar neste dia. Digite um valor que ainda esteja vazio, ou altere um que já está lá.'; desenharManual(); return; }
+  if (!celulas.length && !apagar.length) { manualMsg[a.id] = 'Nada novo para salvar neste dia. Digite um valor, altere um que já está lá, ou esvazie um campo para apagar esse valor.'; desenharManual(); return; }
+  if (apagar.length && !confirm('Apagar ' + apagar.length + ' valor(es) da folha no seu Zap e nos apps dos operadores? A tabela continua; só o valor some.')) return;
   const d = manualDe(a.id);
+  const alvos = apagar.map(c => c.alvo).filter(Boolean);   // valor que veio de um lançamento de laboratório avulso: sai ele também
+  alvos.forEach(id => { d.lab = d.lab.filter(x => x.id !== id); d.apagados[id] = { ts: agora, enviado: false }; });
   d.lab160 = d.lab160 || {};
   const dia = d.lab160[data] = d.lab160[data] || {};
-  celulas.forEach(c => { dia[lab160Chave(c.ponto, c.hora, c.param)] = { id: c.id, valor: c.valor, unid: c.unid, ts: Date.now(), quem: myName(), enviado: false }; });
+  celulas.forEach(c => { dia[lab160Chave(c.ponto, c.hora, c.param)] = { id: c.id, valor: c.valor, unid: c.unid, ts: c.ts, quem: myName(), enviado: false }; });
+  apagar.forEach(c => { dia[lab160Chave(c.ponto, c.hora, c.param)] = { id: c.id, apagado: true, ts: c.ts, quem: myName(), enviado: false }; });
   manualGravar(a.id, d);
   lab160Data = data;
-  const item = { id: 'm-' + crypto.randomUUID(), tipo: 'lab160', data, celulas, quem: myName(), ts: Date.now(), enviado: false };
-  manualHistorico(item, a.id);
+  const item = { id: 'm-' + crypto.randomUUID(), tipo: 'lab160', data, celulas, quem: myName(), ts: agora, enviado: false };
+  if (celulas.length) manualHistorico(item, a.id);
+  if (apagar.length) manualHistoricoApagar(a.id, 'folha AA-160 ' + lab160DataBr(data) + ': ' + apagar.length + ' valor(es)');
   Object.keys(manualRasc[a.id] || {}).filter(k => k.startsWith('l160:')).forEach(k => delete manualRasc[a.id][k]);
-  const ok = await manualEnviar(a.id, item);
-  if (ok) {
-    celulas.forEach(c => manualMarcarEnviado(a.id, c.id));
-    item.enviado = true;
+  let ok = true;
+  if (celulas.length) {
+    ok = await manualEnviar(a.id, item);
+    if (ok) celulas.forEach(c => manualMarcarEnviado(a.id, c.id));
   }
-  manualMsg[a.id] = (ok || !manualDestinos().length || !bus || !bus.pronto() ? manualTexto(a.id, ok) : manualTexto(a.id, false));
-  if (ok) manualMsg[a.id] = celulas.length + ' valor(es) salvos e enviados aos operadores. A entrega aparece no Histórico.';
-  else manualMsg[a.id] = celulas.length + ' valor(es) salvos neste aparelho. ' + manualTexto(a.id, false);
+  if (ok && apagar.length) {
+    const carga = { id: 'x-' + crypto.randomUUID(), area: a.id, tipo: 'apagar', ts: agora, celulas: apagar.map(c => ({ id: c.id, data: c.data, ponto: c.ponto, hora: c.hora, param: c.param, ts: c.ts })), alvos };
+    ok = await manualEnviarApagar(a.id, carga, 'folha AA-160 ' + lab160DataBr(data) + ': ' + apagar.length + ' valor(es)');
+    if (ok) { apagar.forEach(c => manualMarcarEnviado(a.id, c.id)); alvos.forEach(id => manualMarcarEnviado(a.id, id)); }
+  }
+  const resumo = [celulas.length ? celulas.length + ' valor(es) salvo(s)' : '', apagar.length ? apagar.length + ' apagado(s)' : ''].filter(Boolean).join(' e ');
+  manualMsg[a.id] = ok
+    ? resumo + ' e enviado(s) aos operadores. A entrega aparece no Histórico.'
+    : resumo + ' neste aparelho. ' + manualTexto(a.id, false);
   desenharManual();
 }
 function lab160PendentesAgrupados(d) {
   const porDia = {};
   Object.entries(d.lab160 || {}).forEach(([data, dia]) => {
-    const celulas = [];
+    const g = { sets: [], dels: [] };
     Object.entries(dia || {}).forEach(([k, c]) => {
-      if (!c || c.enviado || !c.valor) return;
+      if (!c || c.enviado) return;
       const [ponto, hora, param] = k.split('|');
-      celulas.push({ id: c.id, ponto, hora, param, valor: c.valor, unid: c.unid || '' });
+      if (c.apagado) g.dels.push({ id: c.id, data, ponto, hora, param, ts: c.ts });
+      else if (c.valor) g.sets.push({ id: c.id, ponto, hora, param, valor: c.valor, unid: c.unid || '', ts: c.ts });
     });
-    if (celulas.length) porDia[data] = celulas;
+    if (g.sets.length || g.dels.length) porDia[data] = g;
   });
   return porDia;
 }
 async function manualReenviar(a) {
   const d = manualDe(a.id);
-  let n = 0;
+  let n = 0, falhou = false;
   for (const x of d.leituras.concat(d.lab).filter(y => !y.enviado).reverse()) {
-    if (await manualEnviar(a.id, x)) { manualMarcarEnviado(a.id, x.id); n++; } else {
-      manualMsg[a.id] = n ? n + ' lançamento(s) enviado(s) aos operadores.' : manualTexto(a.id, false);
-      desenharManual();
-      return;
+    if (await manualEnviar(a.id, x)) { manualMarcarEnviado(a.id, x.id); n++; } else { falhou = true; break; }
+  }
+  const grupos = lab160PendentesAgrupados(d);
+  if (!falhou) {
+    for (const [data, g] of Object.entries(grupos)) {
+      if (!g.sets.length) continue;
+      const item = { id: 'm-' + crypto.randomUUID(), tipo: 'lab160', data, celulas: g.sets };
+      if (await manualEnviar(a.id, item)) { g.sets.forEach(c => manualMarcarEnviado(a.id, c.id)); n += g.sets.length; }
+      else { falhou = true; break; }
     }
   }
-  for (const [data, celulas] of Object.entries(lab160PendentesAgrupados(d))) {
-    const item = { id: 'm-' + crypto.randomUUID(), tipo: 'lab160', data, celulas };
-    if (await manualEnviar(a.id, item)) { celulas.forEach(c => manualMarcarEnviado(a.id, c.id)); n += celulas.length; }
-    else break;
+  if (!falhou) {
+    const alvos = Object.entries(d.apagados || {}).filter(([, v]) => v && !v.enviado).map(([id]) => id);
+    const celulasDel = [];
+    Object.values(grupos).forEach(g => g.dels.forEach(c => celulasDel.push(c)));
+    if (alvos.length || celulasDel.length) {
+      const carga = { id: 'x-' + crypto.randomUUID(), area: a.id, tipo: 'apagar', ts: Date.now(), alvos, celulas: celulasDel.slice(0, 200) };
+      if (await manualEnviarApagar(a.id, carga, 'apagados pendentes (' + (alvos.length + celulasDel.length) + ')')) {
+        alvos.forEach(id => manualMarcarEnviado(a.id, id));
+        celulasDel.forEach(c => manualMarcarEnviado(a.id, c.id));
+        n += alvos.length + celulasDel.length;
+      }
+    }
   }
   manualMsg[a.id] = n ? n + ' lançamento(s) enviado(s) aos operadores.' : manualTexto(a.id, false);
   desenharManual();
@@ -1903,13 +1951,10 @@ function manualLigar(box) {
   });
   box.querySelectorAll('[data-m-reenviar]').forEach(b => b.onclick = () => manualReenviar(area(b.dataset.mReenviar)));
   box.querySelectorAll('[data-m-del]').forEach(b => b.onclick = () => {
-    if (!confirm('Apagar este lançamento manual deste aparelho? (Os operadores que já receberam continuam com ele.)')) return;
+    if (!confirm('Apagar este lançamento no seu Zap e nos apps dos operadores?')) return;
     const id = b.closest('[data-manual-area]').dataset.manualArea;
-    const d = manualDe(id);
-    d.leituras = d.leituras.filter(x => x.id !== b.dataset.mDel);
-    d.lab = d.lab.filter(x => x.id !== b.dataset.mDel);
-    manualGravar(id, d);
-    desenharManual();
+    unlock();
+    manualApagarItem(id, b.dataset.mDel);
   });
   box.querySelectorAll('[data-m-img]').forEach(b => b.onclick = async () => {
     const id = b.dataset.mImg;
@@ -1939,6 +1984,78 @@ function manualLigar(box) {
   }
 }
 
+/* ——— apagar: some no Zap e nos apps dos operadores (a tabela fica; só o valor ou o lançamento sai) ——— */
+
+function manualResumoItem(item) {
+  return item.tipo === 'lab'
+    ? 'lab ' + item.param + ' (' + item.ponto + ') = ' + item.valor + (item.unid ? ' ' + item.unid : '')
+    : Object.keys(item.valores || {}).map(t => t + ' ' + item.valores[t]).join(', ');
+}
+function manualHistoricoApagar(area, resumo) {
+  registrar({ id: 'h-x-' + crypto.randomUUID(), dir: 'saiu', quem: 'manual', tone: 'manual', manual: true, note: clean('Área ' + area + ' · APAGADO: ' + resumo, 80), ts: Date.now(), estado: '' });
+}
+function manualTextoApagar(area, ok) {
+  if (ok) return 'Apagado no seu Zap e enviado aos operadores. O registro fica no Histórico.';
+  if (!manualDestinos().length) return 'Apagado neste aparelho. Ainda não há operadores pareados para receber.';
+  if (!myName()) return 'Apagado. Para avisar os operadores, escreva o seu nome na aba Contato e use "Enviar aos operadores o que falta".';
+  return 'Apagado. Ainda sem ligação com os servidores: use "Enviar aos operadores o que falta" quando a escuta ligar.';
+}
+/**
+ * Manda o "apagar" aos operadores. Vai como mensagem cifrada própria (kind 'apagar'): não toca nem abre
+ * alarme no operador, mas tem a mesma confirmação, o mesmo reenvio e a mesma mensagem guardada no servidor.
+ */
+async function manualEnviarApagar(area, carga, resumo) {
+  const ds = manualDestinos();
+  if (!ds.length || !myName() || !bus || !bus.pronto()) return false;
+  const grupo = ds.length > 1 ? crypto.randomUUID() : null;
+  for (const dest of ds) {
+    const agora = Date.now();
+    const msg = { id: crypto.randomUUID(), kind: 'apagar', who: myName(), ts: agora, criado: agora, note: clean('Apagar · ' + resumo, 80), manual: carga };
+    await enviarImportante(dest.chave, dest.nome, msg, grupo);
+  }
+  return true;
+}
+async function manualApagarItem(area, itemId) {
+  const d = manualDe(area);
+  const item = d.leituras.concat(d.lab).find(x => x.id === itemId);
+  const resumo = item ? manualResumoItem(item) : String(itemId);
+  d.leituras = d.leituras.filter(x => x.id !== itemId);
+  d.lab = d.lab.filter(x => x.id !== itemId);
+  const ts = Date.now();
+  d.apagados[itemId] = { ts, enviado: false };
+  manualGravar(area, d);
+  manualHistoricoApagar(area, resumo);
+  const carga = { id: 'x-' + crypto.randomUUID(), area, tipo: 'apagar', ts, alvos: [itemId] };
+  const ok = await manualEnviarApagar(area, carga, resumo);
+  if (ok) manualMarcarEnviado(area, itemId);
+  manualMsg[area] = manualTextoApagar(area, ok);
+  desenharManual();
+}
+/** Operador (AA): o Zap apagou. Tira da tela e guarda a lápide, para o que chegar atrasado não voltar. */
+function manualReceberApagar(a, d, c) {
+  const ts = +c.ts || Date.now();
+  (Array.isArray(c.alvos) ? c.alvos : []).slice(0, 200).forEach(x => {
+    const alvo = clean(x, 60);
+    if (!alvo) return;
+    d.leituras = d.leituras.filter(y => y.id !== alvo);
+    d.lab = d.lab.filter(y => y.id !== alvo);
+    d.apagados[alvo] = { ts, enviado: true };
+  });
+  d.lab160 = d.lab160 || {};
+  (Array.isArray(c.celulas) ? c.celulas : []).slice(0, 200).forEach(v => {
+    const data = String((v && v.data) || '').slice(0, 10);
+    const ponto = lab160PontoId(v && v.ponto), hora = lab160NormHora(v && v.hora), param = lab160ParamId(v && v.param);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || !ponto || !hora || !param) return;
+    const dia = d.lab160[data] = d.lab160[data] || {};
+    const k = lab160Chave(ponto, hora, param), vts = +(v && v.ts) || ts;
+    const atual = dia[k];
+    if (atual && (+atual.ts || 0) > vts) return;          // chegou velha: já há algo mais novo aqui
+    dia[k] = { id: clean(v && v.id, 60) || ('x-' + k), apagado: true, ts: vts, enviado: true };
+  });
+  manualGravar(a.id, d);
+  desenharManual();
+}
+
 /** Operador (AA): guarda o lançamento manual que chegou do Zap, para mostrar na tela. */
 function manualReceber(msg) {
   const c = msg.manual;
@@ -1947,7 +2064,9 @@ function manualReceber(msg) {
   const id = clean(c.id, 60);
   if (!a || !id) return;
   const d = manualDe(a.id);
+  if (c.tipo === 'apagar') { manualReceberApagar(a, d, c); return; }
   if (d.leituras.concat(d.lab).some(x => x.id === id)) return;     // reenvio: já está
+  if (d.apagados[id]) return;                                       // já foi apagado pelo Zap: não volta
   const q = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$/.test(String(c.quando)) ? String(c.quando).replace('T', ' ') : agoraLocal().replace('T', ' ');
   const base = { id, quando: q, quem: clean(msg.who, 24) || NOME_PAINEL, ts: Date.now(), enviado: true };
   if (c.tipo === 'lab160') {
@@ -1960,7 +2079,11 @@ function manualReceber(msg) {
       const valor = clean(v && v.valor, 12);
       if (!ponto || !hora || !param || !valor || !lab160ValorOk(valor)) return;
       const cid = clean(v && v.id, 60) || id;
-      dia[lab160Chave(ponto, hora, param)] = { id: cid, valor, unid: clean(v && v.unid, 12), ts: Date.now(), quem: base.quem, enviado: true };
+      if (d.apagados[cid]) return;
+      const k = lab160Chave(ponto, hora, param), vts = +(v && v.ts) || Date.now();
+      const atual = dia[k];
+      if (atual && (+atual.ts || 0) >= vts) return;     // repetida ou chegou velha: já há algo igual ou mais novo
+      dia[k] = { id: cid, valor, unid: clean(v && v.unid, 12), ts: vts, quem: base.quem, enviado: true };
     });
     lab160Data = data;
   } else if (c.tipo === 'lab') {
