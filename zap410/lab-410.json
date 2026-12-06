@@ -1,0 +1,17 @@
+{
+  "area": "410",
+  "folha": [
+    {
+      "data": "2026-12-06",
+      "valores": [
+        { "ponto": "AP-4104", "linha": 1, "hora": "12:10", "param": "Cl2", "valor": "0,15" },
+        { "ponto": "AP-4106", "linha": 1, "hora": "02:00", "param": "pH", "valor": "7,27" },
+        { "ponto": "AP-4106", "linha": 1, "hora": "02:00", "param": "Cl2", "valor": "0,12" },
+        { "ponto": "AP-4111", "linha": 1, "hora": "09:58", "param": "pH", "valor": "10,05" },
+        { "ponto": "AP-4111", "linha": 1, "hora": "09:58", "param": "CE", "valor": "138,7" },
+        { "ponto": "AP-4111", "linha": 2, "hora": "11:26", "param": "pH", "valor": "9,80" },
+        { "ponto": "AP-4111", "linha": 2, "hora": "11:26", "param": "CE", "valor": "20,4" }
+      ]
+    }
+  ]
+}

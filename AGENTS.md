@@ -18,6 +18,7 @@ Quem escreve aqui é o Gilson Bolivar, dono do projeto. Ele mora na Bahia (fuso 
 8. **Não mexa em `~/.codex/config.toml` nem em configurações globais** do Codex ou do Claude Code.
 9. **Nunca invente dado de planta** (instrumento, ponto, valor, limite). Se não está no código, no catálogo ou na foto, pergunte.
 10. **Nunca misture áreas.** Cada área é um par painel + operador, com tópicos, cache e armazenamento próprios.
+11. **Apresentou um plano? Espere o "ok" do Gilson.** Antes de mexer, escreva o plano curto (o que muda e como) e **pare**. Só comece depois que ele responder "ok" (ou algo igual). Não edite, não abra PR e não mescle antes disso, mesmo com a autorização permanente de mesclar da regra 3. Se o plano mudar no meio do caminho, apresente de novo e espere de novo.
 
 ## 1. Onde fica tudo
 
@@ -35,7 +36,7 @@ PWA estático (HTML, CSS e JavaScript puro, sem build), publicado no GitHub Page
 - A página do operador carrega o `app.js` do painel da própria área: `aa220/` usa `../app.js`, `aa410/` usa `../zap410/app.js`, `aa170/` usa `../zap170/app.js`, `aa160/` usa `../zap160/app.js`. O que diferencia painel de operador é `data-role` no `<body>` (`painel` ou `sinal`). **Mudou o `app.js` de uma área, mudou painel e operador juntos.**
 - O painel da raiz (Zap/220) mostra as outras áreas em abas (`areas.js`: lista `QUADROS` com `zap410/`, `zap170/`, `zap160/` dentro de iframes). Cada quadro continua sendo o app da sua área.
 - Outros arquivos: `android/` (projeto Android), `apk-versao.json` (versão do APK do painel), `atualizar.html` (força atualização), `README.md`, `.github/workflows/`.
-- Folhas de laboratório: `zap160/lab-160.json` e `zap170/lab-170.json`.
+- Folhas de laboratório: `zap160/lab-160.json`, `zap170/lab-170.json` e `zap410/lab-410.json`.
 
 **Workflows do repositório** (`.github/workflows/`):
 - `pages.yml` ("Publicar no GitHub Pages"): roda a cada push na `main` (e manualmente). Leva uns 20 segundos. Tem uma trava: só publica se o commit for o mais novo da `main` (reexecutar publicação antiga falha de propósito). Se o `deploy-pages` falhar, tenta de novo sozinho.
@@ -109,15 +110,15 @@ Aplicativo TanStack Start (React) em Node 22 com Postgres. É o "Painel AA-232":
 
 - Em cada painel, "✍ Lançar manual · área N" (Zap/220: aba Leituras 220; Zap410, 170 e 160: aba Resultados). Permite digitar **leituras dos instrumentos** (data/hora e um valor por TAG) e **laboratório** (ponto, parâmetro, hora, valor). Tudo sai marcado **manual**.
 - Guardado no aparelho em `manual` (painel) e, nos operadores, em `manual-rec` (só o que chegou). Não altera as leituras ao vivo do Painel232.
-- Vai aos operadores como mensagem `alarme` com a carga `manual` (`tipo`: `leitura`, `lab` ou, nas folhas, `lab160`/`lab170`). Registra no Histórico. Se não houver operador pareado, nome escrito ou ligação, fica pendente e sai em "Enviar aos operadores o que falta".
+- Vai aos operadores como mensagem `alarme` com a carga `manual` (`tipo`: `leitura`, `lab` ou, nas folhas, `lab160`, `lab170` ou `lab410`). Registra no Histórico. Se não houver operador pareado, nome escrito ou ligação, fica pendente e sai em "Enviar aos operadores o que falta".
 - "Gerar imagem do cartão" cria um PNG com as últimas leituras e a faixa MANUAL e manda como anexo.
 - O formulário só aparece com `ROLE === 'painel'`; o operador vê a lista do que chegou.
 
-### 2.4 Folhas de laboratório 160 e 170
+### 2.4 Folhas de laboratório 160, 170 e 410
 
-Aba **Resultados** do Zap160/Zap170 (e do AA160/AA170, só leitura), desenhadas como a planilha em papel. Os valores do dia vêm do arquivo da pasta do painel (`lab-160.json`, `lab-170.json`) — os dois apps leem o mesmo arquivo — e se misturam com o que for lançado à mão. O service worker busca esse arquivo **primeiro na rede** e cai no cache se estiver sem internet.
+Aba **Resultados** do Zap160, Zap170 e Zap410 (e do AA160, AA170 e AA410, só leitura), desenhadas como a planilha em papel. Os valores do dia vêm do arquivo da pasta do painel (`lab-160.json`, `lab-170.json`, `lab-410.json`) — os dois apps leem o mesmo arquivo — e se misturam com o que for lançado à mão. O service worker busca esse arquivo **primeiro na rede** e cai no cache se estiver sem internet.
 
-**Formato do arquivo** (as duas folhas):
+**Formato do arquivo** (160 e 170; a 410 tem hora por linha, veja logo abaixo do desenho dela):
 ```json
 {
   "area": "160",
@@ -145,12 +146,30 @@ Aba **Resultados** do Zap160/Zap170 (e do AA160/AA170, só leitura), desenhadas 
 - Embaixo: AP-1705 (Pto-22; horas 00:00, 08:00, 16:00; `U3O8sol`, `U3O8tot`, `pH`), AP-1708 (Pto-24) e AP-1709 (Pto-25) (horas 04:00, 12:00, 20:00; `SS`, `CE`).
 - "6 horas" = 00:00, 04:00, 08:00, 12:00, 16:00, 20:00.
 
+**Desenho 410** (`LAB410_PONTOS` em `zap410/app.js`). Quatro quadros lado a lado, cabeçalho azul, como o papel. **Diferente da 160 e da 170 (horas fixas)**, na 410 três quadros têm a hora **digitada por linha** (12:10, 09:58, 11:26…), 12 linhas cada, e as linhas vazias aparecem.
+- AP-4102 (Pto-44): coluna Horário + `Turbidez` (UT). 12 linhas de hora livre.
+- AP-4104 (Pto-107): coluna Horário + `Cl2` (ppm). 12 linhas de hora livre.
+- AP-4106 (Pto-47): colunas `pH` e `Cl2` (ppm). **Só 3 linhas, com hora fixa e impressa: 02h00, 10h00 e 18h00** (o Gilson confirmou; a hora não é digitável).
+- AP-4111 (Pto-42): coluna Horário + `pH` (-) + `CE` (µS/cm). 12 linhas de hora livre.
+- Unidades: Turbidez em UT, Cl₂ em ppm, pH sem unidade, CE em µS/cm.
+
+**Formato do `lab-410.json`.** Mesmo arquivo `{ "area": "410", "folha": [ { "data", "valores": [...] } ] }`, mas cada valor diz **a linha** onde ele está no papel (a ordem de cima para baixo, 1 a 12; no AP-4106, 1 = 02h00, 2 = 10h00, 3 = 18h00):
+```json
+{ "ponto": "AP-4111", "linha": 2, "hora": "11:26", "param": "pH", "valor": "9,80" }
+{ "ponto": "AP-4111", "linha": 2, "hora": "11:26", "param": "CE", "valor": "20,4" }
+{ "ponto": "AP-4106", "linha": 1, "hora": "02:00", "param": "pH", "valor": "7,27" }
+```
+- `linha` é o que manda: dois valores com a mesma `linha` no mesmo ponto ficam **na mesma linha** da tabela. Nos quadros de hora livre, `hora` (`HH:MM`) é a hora da linha (repita em cada valor da linha; o app escreve a hora na coluna Horário). Hora estranha como 09:58 ou 12:10 vai **na linha em que aparece no papel**, nunca reordene.
+- No AP-4106 a `hora` é opcional (a `linha` já diz qual é); se faltar a `linha`, a `hora` 02:00, 10:00 ou 18:00 escolhe a linha.
+- `param`: `Turbidez`, `Cl2`, `pH` ou `CE`, e só os que o ponto tem (AP-4102: `Turbidez`; AP-4104: `Cl2`; AP-4106: `pH` e `Cl2`; AP-4111: `pH` e `CE`). Valor em texto como no papel (`10,05`, `138,7`).
+- O que o Gilson digitar no painel guarda cada célula como `ponto|linha|param` (a hora da linha é a célula `Hora`). Mensagem aos operadores: `tipo: 'lab410'` com `celulas` `{ id, ponto, linha, param, valor, unid, ts }`; apagar manda `{ id, data, ponto, linha, param, ts }`.
+
 Completar horas que faltam: no Lançar manual do painel, preenche os campos vazios e toca em **Salvar laboratório**. O que for novo vai aos operadores pela mensagem cifrada de sempre. A entrada automática do Painel232 não foi removida.
 
 ### 2.5 Apagar (lápides) — as tabelas nunca somem
 
-- No painel, o **✕** de um lançamento manual (qualquer área) pergunta "Apagar este lançamento no seu Zap e nos apps dos operadores?" e apaga lá e cá. Nas folhas 160 e 170, **esvaziar um campo e tocar em Salvar laboratório** apaga só aquele valor (mesmo que venha do arquivo `lab-…json`), com confirmação.
-- Vai como mensagem cifrada própria, `kind: 'apagar'` (carga `manual`: `tipo: 'apagar'`, com `alvos` = ids de lançamentos e/ou `celulas` = células da folha com data, ponto, hora, parâmetro e `ts`). **Não toca nem abre alarme** no operador, mas tem a mesma confirmação, o mesmo reenvio e a mesma guarda de 1 hora no servidor.
+- No painel, o **✕** de um lançamento manual (qualquer área) pergunta "Apagar este lançamento no seu Zap e nos apps dos operadores?" e apaga lá e cá. Nas folhas 160, 170 e 410, **esvaziar um campo e tocar em Salvar laboratório** apaga só aquele valor (mesmo que venha do arquivo `lab-…json`), com confirmação.
+- Vai como mensagem cifrada própria, `kind: 'apagar'` (carga `manual`: `tipo: 'apagar'`, com `alvos` = ids de lançamentos e/ou `celulas` = células da folha com data, ponto, hora (na 410: `linha`), parâmetro e `ts`). **Não toca nem abre alarme** no operador, mas tem a mesma confirmação, o mesmo reenvio e a mesma guarda de 1 hora no servidor.
 - **Lápides:** cada app guarda o que foi apagado (`apagados` por id; nas folhas, a célula vira `{ apagado: true, ts }`). Uma mensagem repetida ou atrasada **não ressuscita** o item. Em célula de folha, a fonte com a hora (`ts`) mais nova vence: arquivo = 0, lançamento manual e lápide = a hora em que aconteceram; no empate, o apagado vence. Um valor digitado **depois** de apagar volta a aparecer.
 - O Histórico registra cada apagar ("APAGADO: …").
 - **Regra do Gilson:** apagar só tira o **valor** ou o **lançamento**. As tabelas das áreas e a estrutura das folhas (pontos, horas, colunas) ficam sempre, no painel e nos operadores. **Não crie** ação de "apagar tabela", "limpar folha" ou "apagar dia".
@@ -161,7 +180,7 @@ Completar horas que faltam: no Lançar manual do painel, preenche os campos vazi
 - **Histórico:** lista no aparelho (até 200 itens, chave `historico`) com tudo que saiu (alarmes, pedidos, manuais, apagados) e o estado de entrega.
 - **Armazenamento:** `localStorage` com prefixo por área: `220-`, `410-`, `170-`, `160-` seguidos do papel (`painel` ou `sinal`) e da chave (por exemplo `160-painel-manual`, `160-sinal-manual-rec`).
 - **Versão por área:** `const VERSAO` precisa ser **igual** em três lugares: `app.js` do painel, `sw.js` do painel e `sw.js` do operador. Correção → sobe o último número (1.3.0 → 1.3.1); recurso → o do meio (1.3.0 → 1.4.0). Atualize também a **tabela de versões do `README.md`**.
-- Versões atuais: **220 = 1.15.0**, **410 = 1.6.0**, **170 = 1.3.0**, **160 = 1.3.0**.
+- Versões atuais: **220 = 1.15.0**, **410 = 1.7.0**, **170 = 1.3.0**, **160 = 1.3.0**.
 - **Cache dos service workers:** `zap220-v<versão>` (raiz) e `z220-<pasta>-v<versão>` (`z220-aa220-v…`, `z220-zap410-v…`, `z220-aa410-v…`, `z220-zap170-v…`, `z220-aa170-v…`, `z220-zap160-v…`, `z220-aa160-v…`). Subir a `VERSAO` troca o cache e faz os aparelhos baixarem a versão nova. O `atualizar.html` de cada pasta desregistra o service worker e apaga só o cache do app (pessoas, convites e histórico ficam) e reabre a página nova. Não reaproveite nomes de cache da Oficina nem do Zap.das.Areas (mesma origem do GitHub Pages).
 - Seletor de arquivo: não use `accept=".json,…"` (no iPad deixa os arquivos cinza).
 
@@ -189,14 +208,14 @@ Trabalhe na cópia da VM `~/Zap220-App` (se não existir: `git clone https://git
 
 ### 4.1 Preencher uma folha de laboratório a partir de uma foto que o Gilson mandar
 
-1. **Descubra a folha e o dia.** 160 ou 170? Qual data (Bahia)? Se a foto não deixar claro, pergunte.
+1. **Descubra a folha e o dia.** 160, 170 ou 410? Qual data (Bahia)? Se a foto não deixar claro, pergunte.
 2. **Transcreva** cada célula legível: ponto (AP-NNNN), hora, parâmetro e valor **como está no papel** (vírgula decimal, ponto de milhar, sem converter). Use o desenho da seção 2.4 para saber onde cada coluna cai.
 3. **Mostre a transcrição ao Gilson** em lista curta e peça confirmação se alguma célula estiver duvidosa. Célula ilegível **fica de fora**; nunca chute.
-4. **Edite `zap160/lab-160.json` ou `zap170/lab-170.json`** (faça `cp -a` antes):
-   - Se já existe o item com aquela `data` em `folha`, **acrescente ou corrija** as células em `valores` (uma célula = um objeto; não repita a mesma combinação ponto+hora+param).
+4. **Edite `zap160/lab-160.json`, `zap170/lab-170.json` ou `zap410/lab-410.json`** (faça `cp -a` antes). Na 410, cada valor leva a `linha` do papel (veja a seção 2.4):
+   - Se já existe o item com aquela `data` em `folha`, **acrescente ou corrija** as células em `valores` (uma célula = um objeto; não repita a mesma combinação ponto+hora+param; na 410, ponto+linha+param).
    - Se não existe, **acrescente um item novo** `{ "data": "AAAA-MM-DD", "valores": [ … ] }` em `folha`.
    - **Não mude** a estrutura do arquivo, o desenho nem os outros dias.
-5. **Valide:** o JSON abre; todo `ponto`, `hora` e `param` existe no desenho da área; `valor` é texto no formato `^\d{1,6}([.,]\d{1,4})?$`; não há célula duplicada.
+5. **Valide:** o JSON abre; todo `ponto`, `hora` e `param` existe no desenho da área (na 410, também a `linha`, de 1 a 12, ou de 1 a 3 no AP-4106); `valor` é texto no formato `^\d{1,6}([.,]\d{1,4})?$`; não há célula duplicada.
 6. **Suba a versão** da área (dado novo = último número, por exemplo 1.3.0 → 1.3.1) em `zapNNN/app.js`, `zapNNN/sw.js`, `aaNNN/sw.js` e no README.
 7. Fluxo da seção 3 (PR, mesclar, conferir). Ao conferir, baixe o `lab-NNN.json` ao vivo e veja a data nova.
 8. Diga ao Gilson o que foi lançado. Lembre: aparelho que já apagou aquela célula (lápide) não mostra o valor novo do arquivo; nesse caso lance à mão no painel.
