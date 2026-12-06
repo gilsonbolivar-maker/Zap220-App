@@ -17,7 +17,7 @@
    ———————————————————————————————————————————————————————————— */
 'use strict';
 
-const VERSAO = '1.1.1';   // precisa casar com a VERSAO do sw.js
+const VERSAO = '1.2.0';   // precisa casar com a VERSAO do sw.js
 
 const ROLE = document.body.dataset.role;          // 'painel' | 'sinal'
 const NOME_PAINEL = 'Zap170';                    // o que a pessoa lê; o papel interno continua "painel"
@@ -1027,7 +1027,7 @@ function anotarResultado(item) {
   desenharResultados();
 }
 function blocoResultados() {
-  return '<div id="l232" class="l232"></div><div id="manual" class="manual"></div>' +
+  return '<div id="l232" class="l232"></div><div id="lab170" class="lab170"></div><div id="manual" class="manual"></div>' +
     '<details class="historico"><summary>Imagens de resultado</summary>' +
     '<section class="resultados">' +
     field('nota-resultado', 'Escrever junto (opcional)', { max: 80, ph: 'Ex.: amostra das 14h' }) +
@@ -1042,6 +1042,7 @@ function blocoResultados() {
 function ligarResultados(destinos) {
   destinosResultado = () => destinos;
   desenharManual();
+  carregarLab170();
   const input = $('#arquivo-resultado');
   if (!input) return;
   let area = AREAS_RESULTADO[0];
@@ -1220,11 +1221,12 @@ function blocoArea(a) {
       '</tbody></table></div>';
   } else h += '<p class="muted">Nenhuma coleta registrada ainda neste turno.</p>';
   const lab = a.lab || [];
-  h += '<h3 class="lab-l">Laboratório · ' + esc(a.area) + '</h3>' + (lab.length
-    ? '<div class="tab-l"><table><thead><tr><th>Ponto</th><th>Parâmetro</th><th>Horário</th><th>Valor</th><th>Unid.</th></tr></thead><tbody>' +
+  if (lab.length) {
+    h += '<h3 class="lab-l">Laboratório · ao vivo · ' + esc(a.area) + '</h3>' +
+      '<div class="tab-l"><table><thead><tr><th>Ponto</th><th>Parâmetro</th><th>Horário</th><th>Valor</th><th>Unid.</th></tr></thead><tbody>' +
       lab.map(l => '<tr><td>' + esc(l.ponto) + '</td><td>' + esc(l.param) + '</td><td>' + esc(l.hora) +
-        '</td><td>' + esc(l.valor) + '</td><td>' + esc(l.unid || '') + '</td></tr>').join('') + '</tbody></table></div>'
-    : '<p class="muted">Nenhuma análise da ' + esc(a.area) + ' lançada ainda.</p>');
+        '</td><td>' + esc(l.valor) + '</td><td>' + esc(l.unid || '') + '</td></tr>').join('') + '</tbody></table></div>';
+  }
   return h;
 }
 function conteudoLeituras() {
@@ -1297,6 +1299,193 @@ function vigiarLeituras() {
   leiturasTimer = setInterval(puxarLeituras, 30000);
 }
 
+/* ————————————————— laboratório da AA-170 (folha) ————————————————— */
+/*
+ * A planilha de laboratório da AA-170 (pontos AP-1701…1709) fica nesta tela,
+ * no Zap e no AA170. Os valores do dia vêm de lab-170.json (publicado com o
+ * app, os dois lados leem o mesmo arquivo) e se misturam com o que o Zap
+ * lança à mão. O que o Gilson completar depois vai aos operadores pela
+ * mensagem cifrada de sempre. A entrada automática do 232 e as leituras
+ * dos instrumentos continuam à parte, acima, quando houver.
+ */
+const LAB170_H6 = ['00:00', '04:00', '08:00', '12:00', '16:00', '20:00'];
+const LAB170_H3A = ['00:00', '08:00', '16:00'];
+const LAB170_H3B = ['04:00', '12:00', '20:00'];
+const LAB170_PARAMS = [
+  { id: 'U3O8', rotulo: 'U₃O₈', unid: 'ppm' },
+  { id: 'pH', rotulo: 'pH', unid: '-' },
+  { id: 'NH3', rotulo: 'NH₃ livre', unid: 'g/L' },
+  { id: 'U3O8sol', rotulo: 'U₃O₈ sol.', unid: 'ppm' },
+  { id: 'U3O8tot', rotulo: 'U₃O₈ Total', unid: 'ppm' },
+  { id: 'SS', rotulo: 'SS', unid: 'ppm' },
+  { id: 'CE', rotulo: 'CE', unid: 'µS/cm' }
+];
+const LAB170_LINHAS = [
+  { blocos: [
+    { pontos: [{ id: 'AP-1701', pto: 'Pto-23', horas: LAB170_H3A, params: ['U3O8'] }] },
+    { pontos: [{ id: 'AP-1702', pto: 'Pto-20', horas: LAB170_H6, params: ['pH', 'NH3'] }] },
+    { pontos: [{ id: 'AP-1703', pto: 'Pto-21', horas: LAB170_H6, params: ['pH', 'NH3'] }] }
+  ]},
+  { blocos: [
+    { pontos: [{ id: 'AP-1705', pto: 'Pto-22', horas: LAB170_H3A, params: ['U3O8sol', 'U3O8tot', 'pH'] }], largo: true },
+    { grupo: true, pontos: [
+      { id: 'AP-1708', pto: 'Pto-24', horas: LAB170_H3B, params: ['SS', 'CE'] },
+      { id: 'AP-1709', pto: 'Pto-25', horas: LAB170_H3B, params: ['SS', 'CE'] }
+    ]}
+  ]}
+];
+const LAB170_PONTOS = LAB170_LINHAS.flatMap(l => l.blocos.flatMap(b => b.pontos));
+function lab170ParamPorId(id) { return LAB170_PARAMS.find(p => p.id === id); }
+function lab170HoraRotulo(h) { return String(h || '').replace(':', 'h'); }
+function lab170NormHora(h) {
+  const m = String(h || '').match(/(\d{1,2})[:hH](\d{2})/);
+  return m ? doisD(+m[1]) + ':' + m[2] : '';
+}
+function lab170ParamId(p) {
+  const s = String(p || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9+]/g, '');
+  if (/U3O8/.test(s) || /U308/.test(s)) {
+    if (/SOL/.test(s)) return 'U3O8sol';
+    if (/TOT/.test(s)) return 'U3O8tot';
+    return 'U3O8';
+  }
+  if (s === 'PH') return 'pH';
+  if (s === 'NH3' || /NH3/.test(s) || s === 'AMONIA') return 'NH3';
+  if (s === 'SS') return 'SS';
+  if (s === 'CE' || s === 'CONDUTIVIDADE' || s === 'USCM') return 'CE';
+  return '';
+}
+function lab170PontoId(p) {
+  const s = String(p || '').toUpperCase().replace(/\s+/g, '');
+  const m = s.match(/AP-?170(\d+)/);
+  if (!m) return '';
+  const id = 'AP-170' + m[1];
+  return LAB170_PONTOS.some(x => x.id === id) ? id : '';
+}
+function lab170Chave(ponto, hora, param) { return ponto + '|' + hora + '|' + param; }
+function lab170DataHoje() { return agoraLocal().slice(0, 10); }
+function lab170DataBr(d) {
+  const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? m[3] + '/' + m[2] + '/' + m[1] : String(d || '');
+}
+function lab170Url() {
+  const s = document.querySelector('script[src*="app.js"]');
+  try { return new URL('lab-170.json', (s && s.src) || location.href).href; }
+  catch { return 'lab-170.json'; }
+}
+function lab170ValorOk(t) { return t === '' || /^\d{1,6}([.,]\d{1,4})?$/.test(t); }
+
+let lab170Folha = [];
+let lab170Data = '';
+let lab170Carregando = false;
+
+function lab170Datas() {
+  const s = new Set();
+  lab170Folha.forEach(f => { if (f && f.data) s.add(f.data); });
+  const d = typeof manualDe === 'function' ? manualDe('170') : { lab: [], lab170: {} };
+  Object.keys(d.lab170 || {}).forEach(x => s.add(x));
+  (d.lab || []).forEach(l => {
+    if (!lab170EhCelula(l)) return;
+    const dia = String(l.quando || '').slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dia)) s.add(dia);
+  });
+  s.add(lab170DataHoje());
+  return [...s].sort().reverse();
+}
+function lab170EhCelula(l) {
+  return !!(lab170PontoId(l && l.ponto) && lab170ParamId(l && l.param) && lab170NormHora(l && (l.hora || l.quando)));
+}
+function lab170Celulas(data) {
+  const mapa = {};
+  const folha = (lab170Folha.find(f => f.data === data) || {}).valores || [];
+  folha.forEach(v => {
+    const ponto = lab170PontoId(v.ponto), hora = lab170NormHora(v.hora), param = lab170ParamId(v.param);
+    if (!ponto || !hora || !param || v.valor == null || v.valor === '') return;
+    mapa[lab170Chave(ponto, hora, param)] = { valor: String(v.valor), origem: 'folha' };
+  });
+  const d = manualDe('170');
+  (d.lab || []).forEach(l => {
+    if (String(l.quando || '').slice(0, 10) !== data || !lab170EhCelula(l)) return;
+    const ponto = lab170PontoId(l.ponto), hora = lab170NormHora(l.hora || l.quando), param = lab170ParamId(l.param);
+    mapa[lab170Chave(ponto, hora, param)] = { valor: String(l.valor), origem: 'manual', item: l };
+  });
+  const dia = (d.lab170 || {})[data] || {};
+  Object.keys(dia).forEach(k => {
+    const c = dia[k];
+    if (!c || c.valor == null || c.valor === '') return;
+    mapa[k] = { valor: String(c.valor), origem: 'manual', item: c };
+  });
+  return mapa;
+}
+function lab170TemValor(data) { return Object.keys(lab170Celulas(data)).length > 0; }
+
+function lab170TabelaPonto(pt, celulas, editavel) {
+  const cols = (pt.params || []).map(id => lab170ParamPorId(id)).filter(Boolean);
+  let h = '<div class="tab-l"><table><thead><tr><th colspan="' + (1 + cols.length) + '">' + esc(pt.id) +
+    '<span class="pto">' + esc(pt.pto) + '</span></th></tr><tr><th>Hora</th>' +
+    cols.map(c => '<th>' + esc(c.rotulo) + '<br><small>' + esc(c.unid) + '</small></th>').join('') + '</tr></thead><tbody>';
+  (pt.horas || []).forEach(hora => {
+    h += '<tr><td>' + esc(lab170HoraRotulo(hora)) + '</td>';
+    cols.forEach(c => {
+      const k = lab170Chave(pt.id, hora, c.id);
+      const at = celulas[k];
+      const val = at ? at.valor : '';
+      if (editavel) {
+        const r = (manualRasc['170'] || {})['l170:' + k];
+        const v = r != null ? r : val;
+        h += '<td><input data-m="l170:' + esc(k) + '" inputmode="decimal" maxlength="12" autocomplete="off" aria-label="' +
+          esc(pt.id + ' ' + c.rotulo + ' ' + lab170HoraRotulo(hora)) + '" value="' + esc(v) + '"></td>';
+      } else {
+        h += '<td' + (val ? ' class="preenchido"' : '') + '>' + (val ? esc(val) : '') + '</td>';
+      }
+    });
+    h += '</tr>';
+  });
+  return h + '</tbody></table></div>';
+}
+function lab170FolhaHtml(data, editavel) {
+  const celulas = lab170Celulas(data);
+  return '<div class="lab170-folha' + (editavel ? ' lab170-edit' : '') + '">' + LAB170_LINHAS.map(linha =>
+    '<div class="lab170-linha">' + linha.blocos.map(b =>
+      '<div class="lab170-bloco' + (b.largo ? ' largo' : '') + (b.grupo ? ' grupo' : '') + '">' +
+      b.pontos.map(pt => lab170TabelaPonto(pt, celulas, editavel)).join('') +
+      '</div>').join('') + '</div>').join('') + '</div>';
+}
+function desenharLab170() {
+  const box = $('#lab170');
+  if (!box) return;
+  const datas = lab170Datas();
+  if (!lab170Data || !datas.includes(lab170Data)) lab170Data = datas.includes(lab170DataHoje()) ? lab170DataHoje() : (datas[0] || lab170DataHoje());
+  const tem = lab170TemValor(lab170Data);
+  box.innerHTML =
+    '<div class="lab170-cab"><h3 class="lab-l">Laboratório · AA-170 ' + SELO_MANUAL + '</h3>' +
+    '<span class="lab170-marca">AA-170</span></div>' +
+    '<div class="row lab170-dias">' + datas.map(d =>
+      '<button type="button" class="mini' + (d === lab170Data ? ' on' : '') + '" data-lab170-dia="' + esc(d) + '">' + esc(lab170DataBr(d)) +
+      (d === lab170DataHoje() ? ' · hoje' : '') + '</button>').join('') + '</div>' +
+    '<p class="muted">' + esc(lab170DataBr(lab170Data)) + (tem
+      ? ' · valores lançados à mão (o ponto e a vírgula ficam como na planilha).'
+      : ' · ainda sem valores neste dia.' + (ROLE === 'painel' ? ' Use Lançar manual para preencher as horas que faltam.' : '')) + '</p>' +
+    lab170FolhaHtml(lab170Data, false);
+  box.querySelectorAll('[data-lab170-dia]').forEach(b => b.onclick = () => { lab170Data = b.dataset.lab170Dia; desenharLab170(); desenharManual(); });
+}
+async function carregarLab170() {
+  if (lab170Carregando) return;
+  lab170Carregando = true;
+  try {
+    const r = await fetch(lab170Url(), { cache: 'no-store' });
+    if (r.ok) {
+      const d = await r.json();
+      const folha = Array.isArray(d && d.folha) ? d.folha : [];
+      lab170Folha = folha.filter(f => f && /^\d{4}-\d{2}-\d{2}$/.test(f.data) && Array.isArray(f.valores)).map(f => ({
+        data: f.data,
+        valores: f.valores.map(v => ({ ponto: v.ponto, hora: v.hora, param: v.param, valor: v.valor == null ? '' : String(v.valor) }))
+      }));
+    }
+  } catch {}
+  lab170Carregando = false;
+  desenharLab170();
+}
+
 /* ————————————————— lançar manual ————————————————— */
 
 /*
@@ -1329,13 +1518,18 @@ const manualChave = () => ROLE === 'painel' ? 'manual' : 'manual-rec';
 function manualDe(area) {
   const t = read(manualChave(), {});
   const m = (t && typeof t === 'object' && !Array.isArray(t) && t[area]) || {};
-  return { leituras: Array.isArray(m.leituras) ? m.leituras : [], lab: Array.isArray(m.lab) ? m.lab : [] };
+  const lab170 = (m.lab170 && typeof m.lab170 === 'object' && !Array.isArray(m.lab170)) ? m.lab170 : {};
+  return { leituras: Array.isArray(m.leituras) ? m.leituras : [], lab: Array.isArray(m.lab) ? m.lab : [], lab170 };
 }
 function manualGravar(area, d) {
   const t = read(manualChave(), {});
   const todo = t && typeof t === 'object' && !Array.isArray(t) ? t : {};
   const novo = (a, b) => String(b.quando).localeCompare(String(a.quando));
-  todo[area] = { leituras: d.leituras.sort(novo).slice(0, MANUAL_MAX), lab: d.lab.sort(novo).slice(0, MANUAL_MAX) };
+  todo[area] = {
+    leituras: d.leituras.sort(novo).slice(0, MANUAL_MAX),
+    lab: d.lab.sort(novo).slice(0, MANUAL_MAX),
+    lab170: d.lab170 && typeof d.lab170 === 'object' && !Array.isArray(d.lab170) ? d.lab170 : {}
+  };
   write(manualChave(), todo);
 }
 const manualFora = (it, v) => v != null && ((it.l != null && v < it.l) || (it.h != null && v > it.h));
@@ -1359,12 +1553,17 @@ function manualForm(a) {
       '<input id="m-' + id + '-v-' + esc(it.tag) + '" data-m="v:' + esc(it.tag) + '" inputmode="decimal" maxlength="12" placeholder="' + esc(it.unit || '') +
       '" value="' + v('v:' + it.tag) + '" autocomplete="off"></div>').join('') + '</div>' +
     '<button class="btn alert" type="button" data-m-leitura="' + id + '">Salvar leituras</button>' +
-    '<h3 class="lab-l">Laboratório</h3>' +
-    '<div class="m-grade">' + campo('lab-ponto', 'Ponto', 'Ex.: TQ-2202', 'maxlength="40"') + campo('lab-param', 'Parâmetro', 'Ex.: pH', 'maxlength="40"') +
+    '<h3 class="lab-l">Laboratório · folha AA-170</h3>' +
+    campo('lab170-data', 'Dia da folha', '', 'type="date"').replace('value="' + v('lab170-data') + '"', 'value="' + esc(r['lab170-data'] || lab170Data || lab170DataHoje()) + '"') +
+    '<p class="muted">Preencha as horas que faltam. Os valores ficam como você digitar (ex.: 6,64 ou 980,0). O selo ' + SELO_MANUAL + ' continua valendo.</p>' +
+    lab170FolhaHtml(r['lab170-data'] || lab170Data || lab170DataHoje(), true) +
+    '<button class="btn alert" type="button" data-m-lab170="' + id + '">Salvar laboratório</button>' +
+    '<details class="historico"><summary>Outra análise (ponto avulso)</summary>' +
+    '<div class="m-grade">' + campo('lab-ponto', 'Ponto', 'Ex.: TQ-1701', 'maxlength="40"') + campo('lab-param', 'Parâmetro', 'Ex.: pH', 'maxlength="40"') +
     campo('lab-hora', 'Hora', '', 'type="time"').replace('value="' + v('lab-hora') + '"', 'value="' + esc(r['lab-hora'] || agoraLocal().slice(11)) + '"') +
     campo('lab-valor', 'Valor', 'Ex.: 7,2', 'maxlength="20"') + '</div>' +
     campo('lab-unid', 'Unidade', 'Ex.: mg/L (pode ficar vazia)', 'maxlength="12"') +
-    '<button class="btn alert" type="button" data-m-lab="' + id + '">＋ Adicionar análise</button>' +
+    '<button class="btn alert" type="button" data-m-lab="' + id + '">＋ Adicionar análise</button></details>' +
     '<p class="muted m-estado" data-m-estado="' + id + '">' + esc(manualMsg[id] || '') + '</p>' +
     (faltam && manualDestinos().length ? '<button class="btn surface" type="button" data-m-reenviar="' + id + '">Enviar aos operadores o que falta (' + faltam + ')</button>' : '') +
     '<button class="btn surface" type="button" data-m-img="' + id + '">🖼 Gerar imagem do cartão</button>' +
@@ -1377,11 +1576,14 @@ function manualForm(a) {
 }
 function manualPendentes(area) {
   const d = manualDe(area);
-  return d.leituras.concat(d.lab).filter(x => !x.enviado).length;
+  let n = d.leituras.concat(d.lab).filter(x => !x.enviado).length;
+  Object.values(d.lab170 || {}).forEach(dia => Object.values(dia || {}).forEach(c => { if (c && !c.enviado) n++; }));
+  return n;
 }
 function manualLista(a, d, painel) {
   let h = '<h3 class="pedidos-titulo">' + (painel ? 'Lançado à mão' : 'Lançado à mão pelo ' + esc(NOME_PAINEL)) + ' · área ' + a.id + ' ' + SELO_MANUAL + '</h3>';
-  if (!d.leituras.length && !d.lab.length) {
+  const temLab170 = Object.values(d.lab170 || {}).some(dia => Object.values(dia || {}).some(c => c && c.valor));
+  if (!d.leituras.length && !d.lab.length && !temLab170) {
     return h + '<p class="muted">' + (painel ? 'Nada lançado à mão ainda.' : 'Nada lançado à mão ainda. O que o ' + esc(NOME_PAINEL) + ' digitar aparece aqui.') + '</p>';
   }
   const ult = {};
@@ -1407,10 +1609,11 @@ function manualLista(a, d, painel) {
         return '<td' + (manualFora(it, numL(x)) ? ' class="fora-l"' : '') + '>' + esc(x == null ? '—' : fmtL(x)) + '</td>';
       }).join('') + apagar(l.id) + '</tr>').join('') + '</tbody></table></div>';
   }
-  if (d.lab.length) {
-    h += '<h3 class="lab-l">Laboratório · manual</h3><div class="tab-l tab-m"><table><thead><tr><th>Ponto</th><th>Parâmetro</th><th>Horário</th><th>Valor</th><th>Unid.</th>' +
+  const labAvulso = d.lab.filter(l => !lab170EhCelula(l));
+  if (labAvulso.length) {
+    h += '<h3 class="lab-l">Laboratório · outra análise ' + SELO_MANUAL + '</h3><div class="tab-l tab-m"><table><thead><tr><th>Ponto</th><th>Parâmetro</th><th>Horário</th><th>Valor</th><th>Unid.</th>' +
       (painel ? '<th></th>' : '') + '</tr></thead><tbody>' +
-      d.lab.slice(0, 15).map(l => '<tr><td>✍ ' + esc(l.ponto) + '</td><td>' + esc(l.param) + '</td><td>' + esc(quandoCurto(l.quando)) +
+      labAvulso.slice(0, 15).map(l => '<tr><td>✍ ' + esc(l.ponto) + '</td><td>' + esc(l.param) + '</td><td>' + esc(quandoCurto(l.quando)) +
         '</td><td>' + esc(l.valor) + '</td><td>' + esc(l.unid || '') + '</td>' + apagar(l.id) + '</tr>').join('') + '</tbody></table></div>';
   }
   return h;
@@ -1423,16 +1626,21 @@ function desenharManual() {
     '<section class="manual-area" data-manual-area="' + a.id + '">' + (painel ? manualForm(a) : '') + manualLista(a, manualDe(a.id), painel) + '</section>').join('');
   if (manualPrevia) { const im = box.querySelector('.m-previa img'); if (im) im.src = manualPrevia.url; }
   if (painel) manualLigar(box);
+  desenharLab170();
 }
 
 /** Manda um lançamento para os operadores (mesmo caminho dos resultados). Devolve se saiu. */
 async function manualEnviar(area, item) {
   const ds = manualDestinos();
   if (!ds.length || !myName() || !bus || !bus.pronto()) return false;
-  const carga = item.tipo === 'lab'
+  const carga = item.tipo === 'lab170'
+    ? { id: item.id, area, tipo: 'lab170', data: item.data, celulas: item.celulas }
+    : item.tipo === 'lab'
     ? { id: item.id, area, tipo: 'lab', quando: item.quando, ponto: item.ponto, param: item.param, hora: item.hora, valor: item.valor, unid: item.unid }
     : { id: item.id, area, tipo: 'leitura', quando: item.quando, valores: item.valores };
-  const nota = 'Manual · ' + (item.tipo === 'lab' ? 'lab ' + item.param : Object.keys(item.valores).length + ' leitura(s)') + ' · ' + area;
+  const nota = 'Manual · ' + (item.tipo === 'lab170'
+    ? 'lab AA-170 ' + lab170DataBr(item.data) + ' (' + item.celulas.length + ')'
+    : item.tipo === 'lab' ? 'lab ' + item.param : Object.keys(item.valores).length + ' leitura(s)') + ' · ' + area;
   const guardado = anexoEscolhido;
   anexoEscolhido = null;
   try { await mandarAlarme(ds, TOM_MANUAL, nota, { manual: carga }); }
@@ -1442,7 +1650,9 @@ async function manualEnviar(area, item) {
 function manualMarcarEnviado(area, id) {
   const d = manualDe(area);
   const x = d.leituras.concat(d.lab).find(y => y.id === id);
-  if (x) { x.enviado = true; manualGravar(area, d); }
+  if (x) { x.enviado = true; manualGravar(area, d); return; }
+  Object.values(d.lab170 || {}).forEach(dia => Object.values(dia || {}).forEach(c => { if (c && c.id === id) c.enviado = true; }));
+  manualGravar(area, d);
 }
 function manualTexto(area, ok) {
   if (ok) return 'Salvo e enviado aos operadores. A entrega aparece no Histórico.';
@@ -1451,7 +1661,9 @@ function manualTexto(area, ok) {
   return 'Salvo. Ainda sem ligação com os servidores: use "Enviar aos operadores o que falta" quando a escuta ligar.';
 }
 function manualHistorico(item, area) {
-  const resumo = item.tipo === 'lab'
+  const resumo = item.tipo === 'lab170'
+    ? 'lab AA-170 ' + lab170DataBr(item.data) + ': ' + item.celulas.length + ' valor(es)'
+    : item.tipo === 'lab'
     ? 'lab ' + item.param + ' (' + item.ponto + ') = ' + item.valor + (item.unid ? ' ' + item.unid : '')
     : Object.keys(item.valores).map(t => t + ' ' + item.valores[t]).join(', ');
   registrar({ id: 'h-' + item.id, dir: 'saiu', quem: 'manual', tone: 'manual', manual: true, note: clean('Área ' + area + ' · ' + resumo, 80), ts: Date.now(), estado: '' });
@@ -1496,11 +1708,67 @@ async function manualSalvarLab(a, box) {
   manualMsg[a.id] = manualTexto(a.id, ok);
   desenharManual();
 }
+async function manualSalvarLab170(a, box) {
+  const dataEl = box.querySelector('[data-m="lab170-data"]');
+  const data = (dataEl && dataEl.value) || lab170Data || lab170DataHoje();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) { manualMsg[a.id] = 'Escolha o dia da folha.'; desenharManual(); return; }
+  const atuais = lab170Celulas(data);
+  const celulas = [];
+  let ruim = '';
+  box.querySelectorAll('[data-m^="l170:"]').forEach(el => {
+    const val = clean(el.value, 12);
+    const k = el.dataset.m.slice(5);
+    const [ponto, hora, param] = k.split('|');
+    if (!val) return;
+    if (!lab170ValorOk(val)) { ruim = ponto + ' ' + lab170HoraRotulo(hora); return; }
+    if (atuais[k] && atuais[k].valor === val) return;
+    const p = lab170ParamPorId(param);
+    celulas.push({ id: 'm-' + crypto.randomUUID(), ponto, hora, param, valor: val, unid: p ? p.unid : '' });
+  });
+  if (ruim) { manualMsg[a.id] = 'Valor inválido em ' + ruim + '. Use o formato da planilha (ex.: 6,64 ou 980,0).'; desenharManual(); return; }
+  if (!celulas.length) { manualMsg[a.id] = 'Nada novo para salvar neste dia. Digite um valor que ainda esteja vazio, ou altere um que já está lá.'; desenharManual(); return; }
+  const d = manualDe(a.id);
+  d.lab170 = d.lab170 || {};
+  const dia = d.lab170[data] = d.lab170[data] || {};
+  celulas.forEach(c => { dia[lab170Chave(c.ponto, c.hora, c.param)] = { id: c.id, valor: c.valor, unid: c.unid, ts: Date.now(), quem: myName(), enviado: false }; });
+  manualGravar(a.id, d);
+  lab170Data = data;
+  const item = { id: 'm-' + crypto.randomUUID(), tipo: 'lab170', data, celulas, quem: myName(), ts: Date.now(), enviado: false };
+  manualHistorico(item, a.id);
+  Object.keys(manualRasc[a.id] || {}).filter(k => k.startsWith('l170:')).forEach(k => delete manualRasc[a.id][k]);
+  const ok = await manualEnviar(a.id, item);
+  if (ok) celulas.forEach(c => manualMarcarEnviado(a.id, c.id));
+  if (ok) manualMsg[a.id] = celulas.length + ' valor(es) salvos e enviados aos operadores. A entrega aparece no Histórico.';
+  else manualMsg[a.id] = celulas.length + ' valor(es) salvos neste aparelho. ' + manualTexto(a.id, false);
+  desenharManual();
+}
+function lab170PendentesAgrupados(d) {
+  const porDia = {};
+  Object.entries(d.lab170 || {}).forEach(([data, dia]) => {
+    const celulas = [];
+    Object.entries(dia || {}).forEach(([k, c]) => {
+      if (!c || c.enviado || !c.valor) return;
+      const [ponto, hora, param] = k.split('|');
+      celulas.push({ id: c.id, ponto, hora, param, valor: c.valor, unid: c.unid || '' });
+    });
+    if (celulas.length) porDia[data] = celulas;
+  });
+  return porDia;
+}
 async function manualReenviar(a) {
   const d = manualDe(a.id);
   let n = 0;
   for (const x of d.leituras.concat(d.lab).filter(y => !y.enviado).reverse()) {
-    if (await manualEnviar(a.id, x)) { manualMarcarEnviado(a.id, x.id); n++; } else break;
+    if (await manualEnviar(a.id, x)) { manualMarcarEnviado(a.id, x.id); n++; } else {
+      manualMsg[a.id] = n ? n + ' lançamento(s) enviado(s) aos operadores.' : manualTexto(a.id, false);
+      desenharManual();
+      return;
+    }
+  }
+  for (const [data, celulas] of Object.entries(lab170PendentesAgrupados(d))) {
+    const item = { id: 'm-' + crypto.randomUUID(), tipo: 'lab170', data, celulas };
+    if (await manualEnviar(a.id, item)) { celulas.forEach(c => manualMarcarEnviado(a.id, c.id)); n += celulas.length; }
+    else break;
   }
   manualMsg[a.id] = n ? n + ' lançamento(s) enviado(s) aos operadores.' : manualTexto(a.id, false);
   desenharManual();
@@ -1509,7 +1777,16 @@ async function manualReenviar(a) {
 /* O cartão em imagem: as últimas leituras e análises lançadas à mão, com a faixa "MANUAL". */
 function manualCartao(a) {
   const d = manualDe(a.id);
-  const leit = d.leituras.slice(0, 8), lab = d.lab.slice(0, 14);
+  const leit = d.leituras.slice(0, 8);
+  const labAvulso = d.lab.filter(l => !lab170EhCelula(l)).slice(0, 8);
+  const diaCartao = lab170Datas().find(x => lab170TemValor(x)) || '';
+  const folhaCartao = diaCartao ? Object.entries(lab170Celulas(diaCartao)).map(([k, c]) => {
+    const [ponto, hora, param] = k.split('|');
+    const p = lab170ParamPorId(param);
+    return { ponto, param: p ? p.rotulo : param, quando: diaCartao + ' ' + hora, valor: c.valor, unid: p ? p.unid : '' };
+  }) : [];
+  const lab = folhaCartao.concat(labAvulso).slice(0, 40);
+
   if (!leit.length && !lab.length) return Promise.resolve(null);
   const itens = a.itens.filter(it => leit.some(l => l.valores && l.valores[it.tag] != null));
   const W = 1080, M = 40, L = 46;
@@ -1614,6 +1891,14 @@ function manualLigar(box) {
   const area = id => manualAreas().find(a => a.id === id);
   box.querySelectorAll('[data-m-leitura]').forEach(b => b.onclick = () => { unlock(); manualSalvarLeitura(area(b.dataset.mLeitura), b.closest('[data-manual-area]')); });
   box.querySelectorAll('[data-m-lab]').forEach(b => b.onclick = () => { unlock(); manualSalvarLab(area(b.dataset.mLab), b.closest('[data-manual-area]')); });
+  box.querySelectorAll('[data-m-lab170]').forEach(b => b.onclick = () => { unlock(); manualSalvarLab170(area(b.dataset.mLab170), b.closest('[data-manual-area]')); });
+  box.querySelectorAll('[data-m="lab170-data"]').forEach(el => el.onchange = () => {
+    const id = el.closest('[data-manual-area]').dataset.manualArea;
+    (manualRasc[id] = manualRasc[id] || {})['lab170-data'] = el.value;
+    Object.keys(manualRasc[id]).filter(k => k.startsWith('l170:')).forEach(k => delete manualRasc[id][k]);
+    lab170Data = el.value;
+    desenharManual();
+  });
   box.querySelectorAll('[data-m-reenviar]').forEach(b => b.onclick = () => manualReenviar(area(b.dataset.mReenviar)));
   box.querySelectorAll('[data-m-del]').forEach(b => b.onclick = () => {
     if (!confirm('Apagar este lançamento manual deste aparelho? (Os operadores que já receberam continuam com ele.)')) return;
@@ -1663,7 +1948,20 @@ function manualReceber(msg) {
   if (d.leituras.concat(d.lab).some(x => x.id === id)) return;     // reenvio: já está
   const q = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$/.test(String(c.quando)) ? String(c.quando).replace('T', ' ') : agoraLocal().replace('T', ' ');
   const base = { id, quando: q, quem: clean(msg.who, 24) || NOME_PAINEL, ts: Date.now(), enviado: true };
-  if (c.tipo === 'lab') {
+  if (c.tipo === 'lab170') {
+    const data = String(c.data || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || !Array.isArray(c.celulas)) return;
+    d.lab170 = d.lab170 || {};
+    const dia = d.lab170[data] = d.lab170[data] || {};
+    c.celulas.forEach(v => {
+      const ponto = lab170PontoId(v && v.ponto), hora = lab170NormHora(v && v.hora), param = lab170ParamId(v && v.param);
+      const valor = clean(v && v.valor, 12);
+      if (!ponto || !hora || !param || !valor || !lab170ValorOk(valor)) return;
+      const cid = clean(v && v.id, 60) || id;
+      dia[lab170Chave(ponto, hora, param)] = { id: cid, valor, unid: clean(v && v.unid, 12), ts: Date.now(), quem: base.quem, enviado: true };
+    });
+    lab170Data = data;
+  } else if (c.tipo === 'lab') {
     const lab = Object.assign(base, { tipo: 'lab', ponto: clean(c.ponto, 40), param: clean(c.param, 40), hora: clean(c.hora, 5), valor: clean(c.valor, 20), unid: clean(c.unid, 12) });
     if (!lab.param || !lab.valor) return;
     d.lab.unshift(lab);
@@ -1690,6 +1988,7 @@ function mostrarAba() {
   app.querySelectorAll('[data-aba]').forEach(b => b.classList.toggle('on', b.dataset.aba === aba));
   app.querySelectorAll('[data-conteudo]').forEach(c => { c.hidden = c.dataset.conteudo !== aba; });
   vigiarLeituras();
+  if (aba === 'resultados') desenharLab170();
 }
 function ligarAbas() {
   app.querySelectorAll('[data-aba]').forEach(b => b.onclick = () => { aba = b.dataset.aba; write('aba', aba); mostrarAba(); });
