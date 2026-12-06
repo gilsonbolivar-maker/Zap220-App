@@ -191,3 +191,24 @@ textarea::placeholder { color: rgba(243, 237, 228, .7); }
 .tab-m td.fora-l { color: #ff5a4e; font-weight: 700; }
 .m-del { min-height: 2rem; padding: 0 .4rem; }
 .m-previa img { display: block; width: 100%; margin-top: .6rem; border-radius: .6rem; background: #fff; }
+
+/* Folha de laboratório da AA-160 (mesmo desenho da planilha: 3 blocos, cabeçalho laranja). */
+.lab160-cab { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-top: 1.2rem; flex-wrap: wrap; }
+.lab160-cab .lab-l { margin: 0; }
+.lab160-marca { background: #C05612; color: #fff; font-weight: 800; letter-spacing: .1em; padding: .35rem .7rem; border-radius: .5rem; font-size: .9rem; }
+.lab160-dias { margin-top: .5rem; }
+.lab160-dias .mini.on { background: #C05612; border-color: #C05612; color: #fff; }
+.lab160-folha { display: flex; gap: .6rem; overflow-x: auto; padding-bottom: .4rem; margin-top: .5rem; -webkit-overflow-scrolling: touch; }
+.lab160-bloco { flex: 0 0 auto; min-width: 11.5rem; }
+.lab160-bloco.cheio { min-width: 20.5rem; }
+.lab160 .tab-l { margin-top: .35rem; }
+.lab160 .tab-l table { font-variant-numeric: tabular-nums; }
+.lab160 .tab-l th, .lab160 .tab-l td { padding: .32rem .38rem; }
+.lab160 thead th, .lab160 .tab-l th:first-child { background: #C05612; color: #fff; }
+.lab160 .tab-l td:first-child { background: var(--surface); font-weight: 650; }
+.lab160 .tab-l td:nth-child(2), .lab160 .tab-l th:nth-child(2) { text-align: center; white-space: nowrap; min-width: 0; color: inherit; }
+.lab160 .pto { display: block; font-size: .68rem; font-weight: 500; color: rgba(255,255,255,.85); letter-spacing: .02em; }
+.lab160 td.preenchido { font-weight: 650; }
+.lab160-edit input { margin: 0; padding: .28rem .32rem; border-radius: .4rem; min-height: 0; min-width: 3.2rem; width: 100%; font-size: .82rem; }
+.lab160-edit .tab-l td { padding: .2rem .25rem; }
+.lab160-edit .tab-l td:first-child, .lab160-edit .tab-l th:first-child { text-align: left; }
