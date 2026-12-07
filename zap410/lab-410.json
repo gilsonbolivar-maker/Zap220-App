@@ -12,6 +12,17 @@
         { "ponto": "AP-4111", "linha": 2, "hora": "11:26", "param": "pH", "valor": "9,80" },
         { "ponto": "AP-4111", "linha": 2, "hora": "11:26", "param": "CE", "valor": "20,4" }
       ]
+    },
+    {
+      "data": "2026-12-07",
+      "valores": [
+        { "ponto": "AP-4104", "linha": 1, "hora": "12:25", "param": "Cl2", "valor": "2,81" },
+
+        { "ponto": "AP-4106", "linha": 1, "hora": "02:00", "param": "pH", "valor": "8,63" },
+        { "ponto": "AP-4106", "linha": 1, "hora": "02:00", "param": "Cl2", "valor": "0,08" },
+        { "ponto": "AP-4106", "linha": 2, "hora": "10:00", "param": "pH", "valor": "7,75" },
+        { "ponto": "AP-4106", "linha": 2, "hora": "10:00", "param": "Cl2", "valor": "0,46" }
+      ]
     }
   ]
 }

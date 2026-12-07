@@ -14,6 +14,18 @@
 
         { "ponto": "AP-1705", "hora": "00:00", "param": "U3O8sol", "valor": "980,0" }
       ]
+    },
+    {
+      "data": "2026-12-07",
+      "valores": [
+        { "ponto": "AP-1702", "hora": "08:00", "param": "pH", "valor": "5,76" },
+        { "ponto": "AP-1702", "hora": "08:00", "param": "NH3", "valor": "0,02" },
+        { "ponto": "AP-1702", "hora": "12:00", "param": "pH", "valor": "5,78" },
+
+        { "ponto": "AP-1703", "hora": "08:00", "param": "pH", "valor": "5,60" },
+        { "ponto": "AP-1703", "hora": "08:00", "param": "NH3", "valor": "0,01" },
+        { "ponto": "AP-1703", "hora": "12:00", "param": "pH", "valor": "6,64" }
+      ]
     }
   ]
 }
