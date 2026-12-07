@@ -37,6 +37,56 @@
         { "ponto": "AP-1611", "hora": "00:00", "param": "U3O8", "valor": "30,8" },
         { "ponto": "AP-1611", "hora": "08:00", "param": "U3O8", "valor": "191,4" }
       ]
+    },
+    {
+      "data": "2026-12-07",
+      "valores": [
+        { "ponto": "AP-1601", "hora": "00:00", "param": "U3O8", "valor": "2.010" },
+        { "ponto": "AP-1601", "hora": "00:00", "param": "Cl", "valor": "1,6" },
+        { "ponto": "AP-1601", "hora": "00:00", "param": "H+", "valor": "12,2" },
+        { "ponto": "AP-1601", "hora": "00:00", "param": "SO4", "valor": "62,2" },
+        { "ponto": "AP-1601", "hora": "04:00", "param": "U3O8", "valor": "2.048" },
+        { "ponto": "AP-1601", "hora": "08:00", "param": "U3O8", "valor": "1.894" },
+        { "ponto": "AP-1601", "hora": "12:00", "param": "U3O8", "valor": "1.923" },
+
+        { "ponto": "AP-1605", "hora": "00:00", "param": "U3O8", "valor": "17,1" },
+        { "ponto": "AP-1605", "hora": "00:00", "param": "Cl", "valor": "1,6" },
+        { "ponto": "AP-1605", "hora": "00:00", "param": "H+", "valor": "10,0" },
+        { "ponto": "AP-1605", "hora": "04:00", "param": "U3O8", "valor": "16,0" },
+        { "ponto": "AP-1605", "hora": "08:00", "param": "U3O8", "valor": "18,5" },
+        { "ponto": "AP-1605", "hora": "12:00", "param": "U3O8", "valor": "17,7" },
+
+        { "ponto": "AP-1610", "hora": "00:00", "param": "U3O8", "valor": "35.383" },
+        { "ponto": "AP-1610", "hora": "04:00", "param": "U3O8", "valor": "29.903" },
+        { "ponto": "AP-1610", "hora": "08:00", "param": "U3O8", "valor": "26.768" },
+        { "ponto": "AP-1610", "hora": "12:00", "param": "U3O8", "valor": "29.999" },
+
+        { "ponto": "AP-1603", "hora": "00:00", "param": "U3O8", "valor": "745" },
+        { "ponto": "AP-1603", "hora": "04:00", "param": "U3O8", "valor": "735" },
+        { "ponto": "AP-1603", "hora": "08:00", "param": "U3O8", "valor": "692" },
+        { "ponto": "AP-1603", "hora": "12:00", "param": "U3O8", "valor": "683" },
+
+        { "ponto": "AP-1604", "hora": "00:00", "param": "U3O8", "valor": "169" },
+        { "ponto": "AP-1604", "hora": "04:00", "param": "U3O8", "valor": "163" },
+        { "ponto": "AP-1604", "hora": "08:00", "param": "U3O8", "valor": "148" },
+        { "ponto": "AP-1604", "hora": "12:00", "param": "U3O8", "valor": "151" },
+
+        { "ponto": "AP-1606", "hora": "00:00", "param": "U3O8", "valor": "2.308" },
+        { "ponto": "AP-1606", "hora": "08:00", "param": "U3O8", "valor": "1.954" },
+        { "ponto": "AP-1606", "hora": "12:00", "param": "U3O8", "valor": "2.108" },
+
+        { "ponto": "AP-1607", "hora": "00:00", "param": "U3O8", "valor": "2.702" },
+        { "ponto": "AP-1607", "hora": "08:00", "param": "U3O8", "valor": "1.761" },
+        { "ponto": "AP-1607", "hora": "12:00", "param": "U3O8", "valor": "1.856" },
+
+        { "ponto": "AP-1608", "hora": "00:00", "param": "U3O8", "valor": "13.884" },
+        { "ponto": "AP-1608", "hora": "08:00", "param": "U3O8", "valor": "6.154" },
+        { "ponto": "AP-1608", "hora": "12:00", "param": "U3O8", "valor": "9.000" },
+
+        { "ponto": "AP-1611", "hora": "00:00", "param": "U3O8", "valor": "515,4" },
+        { "ponto": "AP-1611", "hora": "08:00", "param": "U3O8", "valor": "58,5" },
+        { "ponto": "AP-1611", "hora": "12:00", "param": "U3O8", "valor": "78,2" }
+      ]
     }
   ]
 }

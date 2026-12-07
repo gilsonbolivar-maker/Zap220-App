@@ -17,7 +17,7 @@
    ———————————————————————————————————————————————————————————— */
 'use strict';
 
-const VERSAO = '1.3.0';   // precisa casar com a VERSAO do sw.js
+const VERSAO = '1.3.1';   // precisa casar com a VERSAO do sw.js
 
 const ROLE = document.body.dataset.role;          // 'painel' | 'sinal'
 const NOME_PAINEL = 'Zap160';                    // o que a pessoa lê; o papel interno continua "painel"
@@ -1359,9 +1359,10 @@ function lab160ParamId(p) {
 }
 function lab160PontoId(p) {
   const s = String(p || '').toUpperCase().replace(/\s+/g, '');
-  const m = s.match(/AP-?160(\d)/);
+  // Aceita todos os pontos do desenho (AP-1601…AP-1608, AP-1610 e AP-1611).
+  const m = s.match(/AP-?(\d{4})/);
   if (!m) return '';
-  const id = 'AP-160' + m[1];
+  const id = 'AP-' + m[1];
   return LAB160_PONTOS.some(x => x.id === id) ? id : '';
 }
 function lab160Chave(ponto, hora, param) { return ponto + '|' + hora + '|' + param; }

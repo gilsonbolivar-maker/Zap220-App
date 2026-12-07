@@ -141,6 +141,8 @@ Aba **Resultados** do Zap160, Zap170 e Zap410 (e do AA160, AA170 e AA410, só le
 - Bloco 3 (só `U3O8`): AP-1607 (Pto-19), AP-1608 (Pto-18), AP-1611 (Pto-17).
 - Unidades: U₃O₈ e SS em ppm; Cl, H⁺ e SO₄ em g/L.
 
+- Correção 07/12/2026 (160 = 1.3.1): a função que reconhece o ponto na folha 160 só aceitava AP-1601…1608, então os valores do arquivo de **AP-1610 e AP-1611** (também os de 06/12) não apareciam na tela. Agora aceita os 9 pontos do desenho; nada mudou no desenho.
+
 **Desenho 170** (`LAB170_LINHAS` em `zap170/app.js`). Parâmetros: `U3O8` (ppm), `pH`, `NH3` (g/L), `U3O8sol` (ppm), `U3O8tot` (ppm), `SS` (ppm), `CE` (µS/cm).
 - Em cima: AP-1701 (Pto-23; horas 00:00, 08:00, 16:00; `U3O8`), AP-1702 (Pto-20; 6 horas; `pH`, `NH3`), AP-1703 (Pto-21; 6 horas; `pH`, `NH3`).
 - Embaixo: AP-1705 (Pto-22; horas 00:00, 08:00, 16:00; `U3O8sol`, `U3O8tot`, `pH`), AP-1708 (Pto-24) e AP-1709 (Pto-25) (horas 04:00, 12:00, 20:00; `SS`, `CE`).
@@ -180,7 +182,7 @@ Completar horas que faltam: no Lançar manual do painel, preenche os campos vazi
 - **Histórico:** lista no aparelho (até 200 itens, chave `historico`) com tudo que saiu (alarmes, pedidos, manuais, apagados) e o estado de entrega.
 - **Armazenamento:** `localStorage` com prefixo por área: `220-`, `410-`, `170-`, `160-` seguidos do papel (`painel` ou `sinal`) e da chave (por exemplo `160-painel-manual`, `160-sinal-manual-rec`).
 - **Versão por área:** `const VERSAO` precisa ser **igual** em três lugares: `app.js` do painel, `sw.js` do painel e `sw.js` do operador. Correção → sobe o último número (1.3.0 → 1.3.1); recurso → o do meio (1.3.0 → 1.4.0). Atualize também a **tabela de versões do `README.md`**.
-- Versões atuais: **220 = 1.15.0**, **410 = 1.7.0**, **170 = 1.3.0**, **160 = 1.3.0**.
+- Versões atuais: **220 = 1.15.0**, **410 = 1.7.1**, **170 = 1.3.1**, **160 = 1.3.1**.
 - **Cache dos service workers:** `zap220-v<versão>` (raiz) e `z220-<pasta>-v<versão>` (`z220-aa220-v…`, `z220-zap410-v…`, `z220-aa410-v…`, `z220-zap170-v…`, `z220-aa170-v…`, `z220-zap160-v…`, `z220-aa160-v…`). Subir a `VERSAO` troca o cache e faz os aparelhos baixarem a versão nova. O `atualizar.html` de cada pasta desregistra o service worker e apaga só o cache do app (pessoas, convites e histórico ficam) e reabre a página nova. Não reaproveite nomes de cache da Oficina nem do Zap.das.Areas (mesma origem do GitHub Pages).
 - Seletor de arquivo: não use `accept=".json,…"` (no iPad deixa os arquivos cinza).
 
